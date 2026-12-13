@@ -7,4 +7,4 @@ steps:
     status: 1
     stdout: ""
     stderr: |
-      [ERROR] add_index: table `nope` is not defined
+      [ERROR] Schemafile:1: table `nope` of index `index_nope_on_x` is not defined

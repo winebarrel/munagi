@@ -1,13 +1,17 @@
 module Munagi
   # Compute the SQL statements that turn `from` (usually the database)
-  # into `to` (usually the Schemafile).
+  # into `to` (usually the Schemafile). origins gives, for each statement,
+  # where the Schemafile asks for it, or nil.
   class Diff
+    attr_reader :origins
+
     def initialize(dialect, from, to, drop_table)
       @d = dialect
       @from = from
       @to = to
       @drop_table = drop_table
       @sqls = []
+      @origins = []
     end
 
     def self.statements(dialect, from, to, drop_table)
@@ -20,12 +24,12 @@ module Munagi
       # schema, as in "pg_catalog.plpgsql". The name alone tells whether it
       # is installed.
       installed = @from.extensions.map { |e| e.split(".").last }
-      @to.extensions.each { |e| @sqls.concat(@d.create_extension(e)) unless installed.include?(e.split(".").last) }
+      @to.extensions.each { |e| emit(@d.create_extension(e)) unless installed.include?(e.split(".").last) }
 
       @to.enums.keys.sort.each do |name|
         cur = @from.enums[name]
         if cur.nil?
-          @sqls.concat(@d.create_enum(name, @to.enums[name]))
+          emit(@d.create_enum(name, @to.enums[name]))
         else
           alter_enum(name, cur, @to.enums[name])
         end
@@ -36,7 +40,7 @@ module Munagi
       changed_views = @to.views.keys.select { |n| !@from.views[n].nil? && !@from.views[n].same?(@to.views[n]) }
       dropped_views = @drop_table ? @from.views.keys.reject { |n| @to.views.key?(n) } : []
       add_dependent_views(changed_views, dropped_views)
-      view_drop_order(changed_views + dropped_views).each { |n| @sqls.concat(@d.drop_view(@from.views[n])) }
+      view_drop_order(changed_views + dropped_views).each { |n| emit(@d.drop_view(@from.views[n])) }
 
       @from.foreign_keys.each do |fk|
         next unless @to.tables.key?(fk.from_table) || dropped.include?(fk.from_table)
@@ -44,15 +48,15 @@ module Munagi
         other = find_fk(@to, fk)
         next if !other.nil? && other.same?(fk)
 
-        @sqls.concat(@d.drop_foreign_key(fk))
+        emit(@d.drop_foreign_key(fk))
       end
 
       @to.table_names.each do |name|
         t = @to.tables[name]
         cur = @from.tables[name]
         if cur.nil?
-          @sqls.concat(@d.create_table(t))
-          t.indexes.each { |i| @sqls.concat(@d.create_index(i)) }
+          emit(@d.create_table(t), t.source)
+          t.indexes.each { |i| emit(@d.create_index(i), i.source) }
         else
           alter_table(cur, t)
         end
@@ -60,22 +64,22 @@ module Munagi
 
       partitions
       dropped_partitions = @drop_table ? @from.partitions.keys.reject { |n| @to.partitions.key?(n) } : []
-      dropped_partitions.reverse.each { |n| @sqls.concat(@d.drop_table(n)) }
-      dropped.each { |n| @sqls.concat(@d.drop_table(n)) }
+      dropped_partitions.reverse.each { |n| emit(@d.drop_table(n)) }
+      dropped.each { |n| emit(@d.drop_table(n)) }
       drop_enums if @drop_table
 
       @to.foreign_keys.each do |fk|
         other = find_fk(@from, fk)
         next if !other.nil? && other.same?(fk)
 
-        @sqls.concat(@d.add_foreign_key(fk))
+        emit(@d.add_foreign_key(fk), fk.source)
       end
 
       @to.views.each_key do |n|
         v = @to.views[n]
         if !@from.views.key?(n) || changed_views.include?(n)
-          @sqls.concat(@d.create_view(v))
-          v.indexes.each { |i| @sqls.concat(@d.create_index(i)) }
+          emit(@d.create_view(v), v.source)
+          v.indexes.each { |i| emit(@d.create_index(i), i.source) }
         else
           view_indexes(@from.views[n], v)
         end
@@ -85,6 +89,13 @@ module Munagi
     end
 
     private
+
+    def emit(sqls, origin = nil)
+      sqls.each do |s|
+        @sqls << s
+        @origins << origin
+      end
+    end
 
     # renamed_from: rename what the database has under the old name, then
     # compare as if it had always had the new one. Nothing happens when the
@@ -103,7 +114,7 @@ module Munagi
         Munagi.warn("`#{name}` is renamed from `#{old}`, but both tables exist; the rename is skipped")
         return
       end
-      @sqls.concat(@d.rename_table(old, name))
+      emit(@d.rename_table(old, name), @to.tables[name].source)
       @from.rename_table(old, name)
     end
 
@@ -119,7 +130,7 @@ module Munagi
           Munagi.warn("`#{name}.#{c.name}` is renamed from `#{old}`, but both columns exist; the rename is skipped")
           next
         end
-        @sqls.concat(@d.rename_column(name, old, c.name))
+        emit(@d.rename_column(name, old, c.name), c.source)
         @from.rename_column(name, old, c.name)
       end
     end
@@ -138,11 +149,11 @@ module Munagi
       to.each_with_index do |v, i|
         next if cur.include?(v)
 
-        @sqls.concat(if i.positive?
-                       @d.add_enum_value(name, v, "AFTER", to[i - 1])
-                     else
-                       @d.add_enum_value(name, v, "BEFORE", cur.empty? ? nil : cur[0])
-                     end)
+        emit(if i.positive?
+               @d.add_enum_value(name, v, "AFTER", to[i - 1])
+             else
+               @d.add_enum_value(name, v, "BEFORE", cur.empty? ? nil : cur[0])
+             end)
       end
     end
 
@@ -153,7 +164,7 @@ module Munagi
         # The tables that stay are those of the Schemafile.
         users = @to.table_names.map { |n| @to.tables[n] }.select { |t| t.columns.any? { |c| c.enum_type == name } }
         if users.empty?
-          @sqls.concat(@d.drop_enum(name))
+          emit(@d.drop_enum(name))
         else
           Munagi.warn("enum `#{name}` is not in the Schemafile, but `#{users[0].name}` uses it")
         end
@@ -168,7 +179,7 @@ module Munagi
         p = @to.partitions[name]
         cur = @from.partitions[name]
         if cur.nil?
-          @sqls.concat(@d.create_partition(p))
+          emit(@d.create_partition(p), p.source)
         elsif cur.parent != p.parent || !@d.same_partitioning?(cur.bound, p.bound) ||
               !@d.same_partitioning?(cur.partition_by, p.partition_by)
           Munagi.warn("partition `#{name}` differs, but munagi does not change partitions")
@@ -201,11 +212,11 @@ module Munagi
     def view_indexes(cur, v)
       cur.indexes.each do |i|
         other = v.index(i.name)
-        @sqls.concat(@d.drop_index(i)) if other.nil? || !@d.same_index?(i, other)
+        emit(@d.drop_index(i), v.source) if other.nil? || !@d.same_index?(i, other)
       end
       v.indexes.each do |i|
         other = cur.index(i.name)
-        @sqls.concat(@d.create_index(i)) if other.nil? || !@d.same_index?(other, i)
+        emit(@d.create_index(i), i.source) if other.nil? || !@d.same_index?(other, i)
       end
     end
 
@@ -236,10 +247,10 @@ module Munagi
         other = t.constraint(c.name)
         sqls = other.nil? ? nil : @d.change_constraint(t, c, other)
         if sqls.nil?
-          @sqls.concat(@d.drop_constraint(t, c))
+          emit(@d.drop_constraint(t, c), other.nil? ? t.source : other.source)
           added << other unless other.nil?
         else
-          @sqls.concat(sqls)
+          emit(sqls, other.source)
         end
       end
       t.constraints.each { |c| added << c if cur.constraint(c.name).nil? }
@@ -248,23 +259,26 @@ module Munagi
         other = t.index(i.name)
         next if other.nil? && @d.implicit_index?(i, @to)
 
-        @sqls.concat(@d.drop_index(i)) if other.nil? || !@d.same_index?(i, other) || uses_column?(i, regenerated)
+        next unless other.nil? || !@d.same_index?(i, other) || uses_column?(i, regenerated)
+
+        emit(@d.drop_index(i), other.nil? ? t.source : other.source)
       end
 
       t.columns.each do |c|
         in_pk = pk_cols.include?(c.name)
         next if in_pk && !change_pk
 
-        out = in_pk ? pk_sqls : @sqls
         old = cur.column(c.name)
-        if old.nil?
-          out.concat(@d.add_column(t, c))
-        elsif regenerated.include?(c.name)
-          out.concat(@d.drop_column(t, old))
-          out.concat(@d.add_column(t, c))
-        elsif !@d.same_column?(old, c)
-          out.concat(@d.alter_column(t, old, c))
-        end
+        sqls = if old.nil?
+                 @d.add_column(t, c)
+               elsif regenerated.include?(c.name)
+                 @d.drop_column(t, old) + @d.add_column(t, c)
+               elsif !@d.same_column?(old, c)
+                 @d.alter_column(t, old, c)
+               else
+                 []
+               end
+        in_pk ? pk_sqls.concat(sqls) : emit(sqls, c.source)
       end
 
       cur.columns.each do |c|
@@ -272,22 +286,22 @@ module Munagi
         next if in_pk && !change_pk
         next unless t.column(c.name).nil?
 
-        (in_pk ? pk_sqls : @sqls).concat(@d.drop_column(t, c))
+        in_pk ? pk_sqls.concat(@d.drop_column(t, c)) : emit(@d.drop_column(t, c), t.source)
       end
       if change_pk
         # Keep the key itself when only its columns change, so that foreign keys
         # that refer to it need not be dropped.
-        @sqls.concat(cur.primary_key == t.primary_key ? pk_sqls : @d.change_primary_key(cur, t, pk_sqls))
+        emit(cur.primary_key == t.primary_key ? pk_sqls : @d.change_primary_key(cur, t, pk_sqls), t.source)
       end
 
       t.indexes.each do |i|
         other = cur.index(i.name)
-        @sqls.concat(@d.create_index(i)) if other.nil? || !@d.same_index?(other, i) || uses_column?(i, regenerated)
+        emit(@d.create_index(i), i.source) if other.nil? || !@d.same_index?(other, i) || uses_column?(i, regenerated)
       end
 
-      added.each { |c| @sqls.concat(@d.add_constraint(t, c)) }
+      added.each { |c| emit(@d.add_constraint(t, c), c.source) }
 
-      @sqls.concat(@d.table_comment(t)) if cur.comment != t.comment
+      emit(@d.table_comment(t), t.source) if cur.comment != t.comment
     end
 
     def uses_column?(i, names)

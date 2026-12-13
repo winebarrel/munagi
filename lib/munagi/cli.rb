@@ -110,7 +110,8 @@ module Munagi
       to = load_dsl(dialect, @file)
       from = load_db(sp, to)
       dialect.allow_pk_change = @allow_pk_change
-      sqls = Diff.statements(dialect, from, to, @drop_table)
+      diff = Diff.new(dialect, from, to, @drop_table)
+      sqls = diff.statements
       puts "Apply `#{@file}`#{" (dry-run)" if @dry_run}"
       puts "No change" if sqls.empty?
       if @dry_run
@@ -124,9 +125,14 @@ module Munagi
         tx = dialect.transactional? && !sqls.empty?
         db.exec("BEGIN") if tx
         begin
-          sqls.each do |sql|
+          sqls.each_with_index do |sql, i|
             puts "#{sql};"
-            db.exec(sql)
+            note = if tx
+                     "The changes are rolled back."
+                   elsif i.positive?
+                     "The statements before it were run and are kept: #{dialect.name} cannot roll back DDL."
+                   end
+            exec_statement(db, sql, diff.origins[i], note)
           end
           db.exec("COMMIT") if tx
         rescue Error => e
@@ -134,14 +140,24 @@ module Munagi
           raise e
         end
 
-        to.executes.each do |sql|
+        to.executes.each_with_index do |sql, i|
           puts "#{Util.strip_sql(sql)};"
-          db.exec(sql)
+          note = sqls.empty? && i.zero? ? nil : "The statements before it were run."
+          exec_statement(db, sql, to.execute_sources[i], note)
         end
       ensure
         db.close
       end
       0
+    end
+
+    # A failed statement is reported with where the Schemafile asks for it
+    # and what became of the statements before it.
+    def exec_statement(db, sql, origin, note)
+      db.exec(sql)
+    rescue Error => e
+      msg = origin.nil? ? e.message : "#{origin}: #{e.message}"
+      raise Error, note.nil? ? msg : "#{msg}\n#{note}"
     end
 
     def export

@@ -21,7 +21,7 @@ steps:
         PRIMARY KEY (`id`)
       );
       CREATE UNIQUE INDEX `idx_x` ON `dups` (`x`);
-    stderr_match: "\\A\\[ERROR\\] Duplicate entry"
+    stderr_match: "\\A\\[ERROR\\] Schemafile:6: Duplicate entry .*\\nThe statements before it were run and are kept: mysql cannot roll back DDL\\.\\n\\z"
   - run: apply -c $URL --dry-run
     status: 0
     stdout: |

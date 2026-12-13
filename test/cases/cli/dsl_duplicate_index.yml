@@ -10,4 +10,4 @@ steps:
     status: 1
     stdout: ""
     stderr: |
-      [ERROR] index `index_a_on_x` of `a` is already defined
+      [ERROR] Schemafile:3: index `index_a_on_x` of `a` is already defined

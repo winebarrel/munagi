@@ -1,4 +1,4 @@
-desc: "A failing change rolls back the whole apply, and an execute that fails is an error"
+desc: "A failing change rolls back the whole apply, and an execute that fails is an error. The error says where the Schemafile asks for the statement"
 files:
   Schemafile: |
     create_table "a_new", force: :cascade do |t|
@@ -9,6 +9,10 @@ files:
       t.index ["x"], name: "idx_x", unique: true
     end
   execute.schema: |
+    execute "SELECT * FROM nowhere"
+  after.schema: |
+    create_table "b_new", force: :cascade do |t|
+    end
     execute "SELECT * FROM nowhere"
 steps:
   - sql: "CREATE TABLE dups (x integer); INSERT INTO dups VALUES (1), (1);"
@@ -21,7 +25,7 @@ steps:
         PRIMARY KEY ("id")
       );
       CREATE UNIQUE INDEX "idx_x" ON "dups" USING btree ("x");
-    stderr_match: "\\A\\[ERROR\\] .*could not create unique index"
+    stderr_match: "\\A\\[ERROR\\] Schemafile:6: .*could not create unique index(.|\\n)*\\nThe changes are rolled back\\.\\n\\z"
   - run: apply -c $URL --dry-run
     status: 0
     stdout: |
@@ -38,4 +42,7 @@ steps:
       Apply `execute.schema`
       No change
       SELECT * FROM nowhere;
-    stderr_match: "\\A\\[ERROR\\] .*nowhere"
+    stderr_match: "\\A\\[ERROR\\] execute.schema:1: .*nowhere(.|\\n)*[^.]\\n\\z"
+  - run: apply -c $URL -f after.schema
+    status: 1
+    stderr_match: "\\A\\[ERROR\\] after.schema:3: (.|\\n)*\\nThe statements before it were run\\.\\n\\z"
