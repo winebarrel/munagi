@@ -1,4 +1,4 @@
-desc: "-t and --ignore-tables limit apply, export and diff to some tables, also with --drop-table"
+desc: "-t and --ignore-tables limit apply and export to some tables, also with --drop-table"
 files:
   Schemafile: |
     create_table "keep_me", force: :cascade do |t|
@@ -52,9 +52,4 @@ steps:
   - run: "export -c $URL --ignore-tables keep,skip"
     status: 0
     stdout: "\n"
-    stderr: ""
-  - run: diff --drop-table -t skip_me $URL Schemafile
-    status: 1
-    stdout: |
-      DROP TABLE `skip_me`;
     stderr: ""

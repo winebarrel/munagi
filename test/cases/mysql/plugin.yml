@@ -1,0 +1,55 @@
+desc: "A plugin gives the SQL type of a column type munagi does not know, and the Schemafile for a statement it does not know, at the top level and in a table. Its warnings go on to stderr"
+files:
+  plugin.rb: |
+    case ARGV
+    in ["type", "uuid"]
+      puts ENV["MUNAGI_ADAPTER"] == "mysql" ? "binary(16)" : "uuid"
+    in ["call", "top"]
+      src = $stdin.read
+      exit 1 unless src.start_with?("audit_table")
+      name = src[/"(\w+)"/, 1]
+      warn "expanding #{name}"
+      puts %(create_table "#{name}", force: :cascade do |t|\n  t.text "body"\nend)
+    in ["call", "table", table]
+      src = $stdin.read
+      exit 1 unless src.include?("t.stamps")
+      puts %(t.datetime "#{table}_at"\nt.datetime "#{table}_by")
+    else
+      exit 1
+    end
+  Schemafile: |
+    # 日本語のコメント: offsets are bytes
+    create_table "items", id: :uuid, force: :cascade do |t|
+      t.uuid "owner_id"
+      t.stamps
+    end
+
+    audit_table "audits"
+    audit_table "logs", <<-SQL
+      heredoc
+    SQL
+steps:
+  - run: apply -c $URL --plugin plugin.rb --dry-run
+    status: 0
+    stdout: |
+      Apply `Schemafile` (dry-run)
+      CREATE TABLE `audits` (
+        `id` bigint NOT NULL AUTO_INCREMENT,
+        `body` text NULL,
+        PRIMARY KEY (`id`)
+      );
+      CREATE TABLE `items` (
+        `id` binary(16) NOT NULL,
+        `owner_id` binary(16) NULL,
+        `items_at` datetime(6) NULL,
+        `items_by` datetime(6) NULL,
+        PRIMARY KEY (`id`)
+      );
+      CREATE TABLE `logs` (
+        `id` bigint NOT NULL AUTO_INCREMENT,
+        `body` text NULL,
+        PRIMARY KEY (`id`)
+      );
+    stderr: |
+      expanding audits
+      expanding logs

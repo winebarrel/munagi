@@ -29,9 +29,10 @@ sql: |
 steps:
   - run: export -c $URL
     stdout_match: '\nSQL\nadd_index "user_names", \["id"\], name: "index_user_names_on_id", unique: true\nadd_index "user_names", "lower\(\(name\)::text\)", name: "index_user_names_on_lower_name"\n\z'
-  - run: diff -c $URL to.schema changed.schema
-    status: 1
+  - run: apply -c $URL -f changed.schema --dry-run
+    status: 0
     stdout: |
+      Apply `changed.schema` (dry-run)
       DROP MATERIALIZED VIEW "user_names";
       CREATE MATERIALIZED VIEW "user_names" AS
       SELECT users.id

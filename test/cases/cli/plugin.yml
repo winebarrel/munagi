@@ -1,4 +1,4 @@
-desc: "A plugin gives the SQL type of a column type munagi does not know, and the Schemafile for a statement it does not know, at the top level and in a table. Its warnings go on to stderr; it leaves a request with exit 1"
+desc: "Without a plugin, a statement munagi does not know is an error; so is one the plugin leaves with exit 1"
 files:
   plugin.rb: |
     case ARGV
@@ -37,38 +37,15 @@ files:
       "body"
     end
 steps:
-  - run: diff -c mysql2://127.0.0.1:1/none --plugin plugin.rb empty.schema Schemafile
-    status: 1
-    stdout: |
-      CREATE TABLE `audits` (
-        `id` bigint NOT NULL AUTO_INCREMENT,
-        `body` text NULL,
-        PRIMARY KEY (`id`)
-      );
-      CREATE TABLE `items` (
-        `id` binary(16) NOT NULL,
-        `owner_id` binary(16) NULL,
-        `items_at` datetime(6) NULL,
-        `items_by` datetime(6) NULL,
-        PRIMARY KEY (`id`)
-      );
-      CREATE TABLE `logs` (
-        `id` bigint NOT NULL AUTO_INCREMENT,
-        `body` text NULL,
-        PRIMARY KEY (`id`)
-      );
-    stderr: |
-      expanding audits
-      expanding logs
-  - run: diff -c postgres://127.0.0.1:1/none empty.schema Schemafile
+  - run: apply --dry-run -c postgres://127.0.0.1:1/none
     status: 1
     stderr: |
       [ERROR] Schemafile:4: unsupported syntax: `stamps`
-  - run: diff -c postgres://127.0.0.1:1/none --plugin plugin.rb empty.schema unknown.schema
+  - run: apply --dry-run -c postgres://127.0.0.1:1/none --plugin plugin.rb -f unknown.schema
     status: 1
     stderr: |
       [ERROR] unknown.schema:2: unsupported syntax: `money2`
-  - run: diff -c postgres://127.0.0.1:1/none --plugin plugin.rb empty.schema chain.schema
+  - run: apply --dry-run -c postgres://127.0.0.1:1/none --plugin plugin.rb -f chain.schema
     status: 1
     stderr: |
       [ERROR] chain.schema:1: unsupported syntax: `each`

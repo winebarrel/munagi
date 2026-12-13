@@ -22,18 +22,6 @@ to: |
     t.datetime "created_at", null: false, default: -> { "CURRENT_TIMESTAMP(6)" }
   end
 sql: |
-  ALTER TABLE `users` MODIFY COLUMN `name` varchar(100) NULL;
-  ALTER TABLE `users` MODIFY COLUMN `age` int unsigned NULL;
-  ALTER TABLE `users` MODIFY COLUMN `email` varchar(255) NOT NULL;
-  ALTER TABLE `users` MODIFY COLUMN `score` int NULL DEFAULT 10;
-  ALTER TABLE `users` MODIFY COLUMN `bio` varchar(255) NULL COMMENT 'new bio';
-  ALTER TABLE `users` MODIFY COLUMN `code` varchar(255) COLLATE utf8mb4_general_ci NULL;
-  ALTER TABLE `users` MODIFY COLUMN `note` longtext NULL;
-  ALTER TABLE `users` ADD COLUMN `created_at` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6);
-  ALTER TABLE `users` DROP COLUMN `obsolete`;
-  ALTER TABLE `users` COMMENT = 'new';
-# A changed column keeps its collation unless the Schemafile gives one.
-database_sql: |
   ALTER TABLE `users` MODIFY COLUMN `name` varchar(100) COLLATE utf8mb4_0900_ai_ci NULL;
   ALTER TABLE `users` MODIFY COLUMN `age` int unsigned NULL;
   ALTER TABLE `users` MODIFY COLUMN `email` varchar(255) COLLATE utf8mb4_0900_ai_ci NOT NULL;

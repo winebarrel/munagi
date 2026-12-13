@@ -23,7 +23,7 @@ to: |
      FROM users
     WHERE (users.active = true);
   SQL
-database_sql: ""
+sql: ""
 files:
   changed.schema: |
     create_table "users", force: :cascade do |t|

@@ -4,7 +4,7 @@ files:
     create_table "t", force: :cascade do |t|
     end
 steps:
-  - run: diff -c postgres://127.0.0.1:1/none --ignore-tables "[" empty.schema Schemafile
+  - run: apply --dry-run -c postgres://127.0.0.1:1/none --ignore-tables "["
     status: 1
     stdout: ""
     stderr_match: '\A\[ERROR\] --ignore-tables: invalid regexp `\[`: '

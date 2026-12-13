@@ -14,21 +14,6 @@ to: |
     t.index ["name", "id"], name: "index_items_on_name_and_id", order: { name: :desc }, opclass: { name: :text_pattern_ops }
   end
 sql: |
-  CREATE EXTENSION IF NOT EXISTS "plpgsql";
-  CREATE EXTENSION IF NOT EXISTS "vector";
-  CREATE TABLE "items" (
-    "id" bigserial NOT NULL,
-    "embedding" vector(3),
-    "half" halfvec(3),
-    "sparse" sparsevec(5),
-    "any" vector,
-    "name" character varying,
-    PRIMARY KEY ("id")
-  );
-  CREATE INDEX "index_items_on_embedding" ON "items" USING hnsw ("embedding" vector_cosine_ops);
-  CREATE INDEX "index_items_on_half" ON "items" USING ivfflat ("half" halfvec_l2_ops);
-  CREATE INDEX "index_items_on_name_and_id" ON "items" USING btree ("name" text_pattern_ops DESC, "id");
-database_sql: |
   CREATE EXTENSION IF NOT EXISTS "vector";
   CREATE TABLE "items" (
     "id" bigserial NOT NULL,
@@ -44,9 +29,10 @@ database_sql: |
   CREATE INDEX "index_items_on_name_and_id" ON "items" USING btree ("name" text_pattern_ops DESC, "id");
 exported: true
 steps:
-  - run: diff -c $URL to.schema changed.schema
-    status: 1
+  - run: apply -c $URL -f changed.schema --dry-run
+    status: 0
     stdout: |
+      Apply `changed.schema` (dry-run)
       DROP INDEX "index_items_on_embedding";
       CREATE INDEX "index_items_on_embedding" ON "items" USING hnsw ("embedding" vector_l2_ops);
 files:

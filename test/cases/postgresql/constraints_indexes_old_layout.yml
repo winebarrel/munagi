@@ -17,7 +17,7 @@ to: |
     t.index "((data ->> 'user_id'::text))", name: "index_logs_on_user_id", where: "((slug)::text = ANY ((ARRAY['a'::character varying, 'b'::character varying])::text[]))"
     t.check_constraint "(((owner_type IS NULL) AND (owner_id IS NULL)) OR (((owner_type)::text = 'User'::text) AND (owner_id IS NOT NULL)))", name: "check_owner"
   end
-database_sql: ""
+sql: ""
 files:
   changed.schema: |
     create_table "logs", force: :cascade do |t|

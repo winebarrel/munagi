@@ -14,10 +14,6 @@ module Munagi
       @origins = []
     end
 
-    def self.statements(dialect, from, to, drop_table)
-      new(dialect, from, to, drop_table).statements
-    end
-
     def statements
       renames
       # Rails 8.1 writes an extension outside the current schema with its

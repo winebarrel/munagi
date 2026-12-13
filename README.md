@@ -32,7 +32,6 @@ docker run --rm -it ghcr.io/winebarrel/munagi-demo
 munagi export -c database.yml -o Schemafile
 munagi apply -c database.yml -f Schemafile --dry-run
 munagi apply -c database.yml -f Schemafile
-munagi diff Schemafile database.yml
 ```
 
 `-c` takes a database.yml style file, an inline YAML string, a URL (`postgres://`, `mysql2://` or `trilogy://`) or a libpq keyword string. The `adapter` of a YAML config chooses the database: `postgresql`, `mysql2` or `trilogy`. In a YAML file, `<%= ENV["NAME"] %>` and `<%= ENV.fetch("NAME", "default") %>` are expanded. Other ERB is an error.
@@ -60,9 +59,7 @@ munagi apply -f Schemafile --dry-run
 
 `apply` runs the schema changes, then the `execute` statements. On PostgreSQL the schema changes run in one transaction. MySQL cannot roll back DDL, so changes made before a failure stay.
 
-The `execute` statements are not compared with the database: they run on every apply, even when the schema has no change. `apply` prints them after the schema changes, or after `No change`, under the line `-- execute statements (run on every apply)`. `diff` does not print them.
-
-`diff` exits with 1 when the sources differ. To compare two Schemafiles, give `-c` or `MUNAGI_CONFIG` to tell the database type.
+The `execute` statements are not compared with the database: they run on every apply, even when the schema has no change. `apply` prints them after the schema changes, or after `No change`, under the line `-- execute statements (run on every apply)`.
 
 ## Client libraries
 
@@ -134,7 +131,7 @@ Primary keys change only with `--allow-pk-change`. When the key columns stay the
 
 Differences from Ridgepole:
 
-- The main modes are subcommands: `apply`, `export` and `diff` instead of `-a`, `-e` and `-d`.
+- The main modes are subcommands: `apply` and `export` instead of `-a` and `-e`. There is no `-d`: `apply --dry-run` shows the difference.
 - `--dry-run` prints SQL, not migration code.
 - `char(n)` is exported as `t.column "name", "char(n)"`, not as `t.string`, so that the type is kept.
 
@@ -178,7 +175,7 @@ make test
 
 CI runs the tests against every major version that is not past its end of life: PostgreSQL 15 to 19, and MySQL 8.4, 9.7 and 26.10.
 
-Each test case is a YAML file in `test/cases`: `cli` runs without a database, `postgresql` and `mysql` against the database of each URL. A case gives a Schemafile `to` (and optionally `from`) and the SQL `sql` that turns one into the other, which is checked both by `diff` of the two Schemafiles and against the database, or a list of commands in `steps` with their expected output. `test/run.rb` describes the keys. `./test/run.rb PATTERN...` runs only the cases whose path contains a pattern.
+Each test case is a YAML file in `test/cases`: `cli` runs without a database, `postgresql` and `mysql` against the database of each URL. A case gives a Schemafile `to` (and optionally `from`) and the SQL `sql` that turns one into the other, which is checked against the database, or a list of commands in `steps` with their expected output. `test/run.rb` describes the keys. `./test/run.rb PATTERN...` runs only the cases whose path contains a pattern.
 
 `make test-oss` applies the `db/schema.rb` of open source Rails applications, which it downloads on every run, and checks that a second apply and the export find no change. Each application is a YAML file in `test/oss` that names the repository, the commit and the adapter; to add one, add a file. A schema that munagi cannot apply yet has `pending` with the reason: its failure is not counted, and once it passes the test fails until `pending` is removed. `test/oss.rb` describes the keys.
 

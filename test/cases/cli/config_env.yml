@@ -1,65 +1,46 @@
-desc: "MUNAGI_CONFIG takes what -c takes, and MUNAGI_ENV what -E takes; -c and -E win over them"
+desc: "MUNAGI_CONFIG takes what -c takes, and MUNAGI_ENV what -E takes; -c and -E win over them. The client library that fails to connect tells the database chosen"
 files:
-  a.schema: ""
-  b.schema: |
-    create_table "t", force: :cascade do |t|
-    end
+  Schemafile: ""
   database.yml: |
     development:
       adapter: postgresql
+      host: 127.0.0.1
+      port: 1
     test:
       adapter: mysql2
+      host: 127.0.0.1
+      port: 1
 steps:
-  - run: diff a.schema b.schema
+  - run: apply --dry-run
     env:
       MUNAGI_CONFIG: database.yml
       MUNAGI_ENV: ""
     status: 1
-    stdout: |
-      CREATE TABLE "t" (
-        "id" bigserial NOT NULL,
-        PRIMARY KEY ("id")
-      );
-    stderr: ""
-  - run: diff a.schema b.schema
+    stdout: ""
+    stderr_match: '\A\[ERROR\] connection to server at "127\.0\.0\.1", port 1 failed'
+  - run: apply --dry-run
     env:
       MUNAGI_CONFIG: database.yml
       MUNAGI_ENV: test
     status: 1
-    stdout: |
-      CREATE TABLE `t` (
-        `id` bigint NOT NULL AUTO_INCREMENT,
-        PRIMARY KEY (`id`)
-      );
-    stderr: ""
-  - run: diff -E development a.schema b.schema
+    stdout: ""
+    stderr_match: "\\A\\[ERROR\\] Can't connect to MySQL server on '127\\.0\\.0\\.1:1'"
+  - run: apply --dry-run -E development
     env:
       MUNAGI_CONFIG: database.yml
       MUNAGI_ENV: test
     status: 1
-    stdout: |
-      CREATE TABLE "t" (
-        "id" bigserial NOT NULL,
-        PRIMARY KEY ("id")
-      );
-    stderr: ""
-  - run: diff a.schema b.schema
+    stdout: ""
+    stderr_match: '\A\[ERROR\] connection to server at "127\.0\.0\.1", port 1 failed'
+  - run: apply --dry-run
     env:
       MUNAGI_CONFIG: "mysql2://127.0.0.1:1/none"
     status: 1
-    stdout: |
-      CREATE TABLE `t` (
-        `id` bigint NOT NULL AUTO_INCREMENT,
-        PRIMARY KEY (`id`)
-      );
-    stderr: ""
-  - run: diff -c postgres://127.0.0.1:1/none a.schema b.schema
+    stdout: ""
+    stderr_match: "\\A\\[ERROR\\] Can't connect to MySQL server on '127\\.0\\.0\\.1:1'"
+  - run: apply --dry-run -c postgres://127.0.0.1:1/none
     env:
       MUNAGI_CONFIG: "mysql2://127.0.0.1:1/none"
     status: 1
-    stdout: |
-      CREATE TABLE "t" (
-        "id" bigserial NOT NULL,
-        PRIMARY KEY ("id")
-      );
-    stderr: ""
+    stdout: ""
+    stderr_match: '\A\[ERROR\] connection to server at "127\.0\.0\.1", port 1 failed'
