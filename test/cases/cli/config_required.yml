@@ -1,12 +1,16 @@
-desc: "apply and export need -c"
+desc: "apply and export need -c or MUNAGI_CONFIG; an empty MUNAGI_CONFIG is unset"
 steps:
   - run: apply
+    env:
+      MUNAGI_CONFIG: ""
     status: 1
     stdout: ""
     stderr: |
-      [ERROR] -c (--config) is required
+      [ERROR] -c (--config) or MUNAGI_CONFIG is required
   - run: export
+    env:
+      MUNAGI_CONFIG: ""
     status: 1
     stdout: ""
     stderr: |
-      [ERROR] -c (--config) is required
+      [ERROR] -c (--config) or MUNAGI_CONFIG is required

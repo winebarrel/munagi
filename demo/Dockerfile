@@ -39,7 +39,8 @@ RUN chmod +x /entrypoint.sh && chown -R postgres:postgres /demo
 ENV PGHOST=/var/run/postgresql \
     PGUSER=postgres \
     PGDATABASE=demo \
-    PGDATA=/var/lib/postgresql/data
+    PGDATA=/var/lib/postgresql/data \
+    MUNAGI_CONFIG=/demo/database.yml
 
 WORKDIR /demo
 USER postgres
@@ -50,7 +51,7 @@ RUN initdb -D "$PGDATA" >/dev/null && \
     pg_ctl -D "$PGDATA" -l /tmp/init.log start && \
     until pg_isready -q; do sleep 0.1; done && \
     createdb demo && \
-    munagi apply -c database.yml -f current.schema && \
+    munagi apply -f current.schema && \
     psql -v ON_ERROR_STOP=1 -q -c "INSERT INTO users (email, name, created_at, updated_at) VALUES ('alice@example.com', 'Alice', now(), now()), ('bob@example.com', 'Bob', now(), now())" && \
     pg_ctl -D "$PGDATA" -m fast stop
 

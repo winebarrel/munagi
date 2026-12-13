@@ -1,0 +1,65 @@
+desc: "MUNAGI_CONFIG takes what -c takes, and MUNAGI_ENV what -E takes; -c and -E win over them"
+files:
+  a.schema: ""
+  b.schema: |
+    create_table "t", force: :cascade do |t|
+    end
+  database.yml: |
+    development:
+      adapter: postgresql
+    test:
+      adapter: mysql2
+steps:
+  - run: diff a.schema b.schema
+    env:
+      MUNAGI_CONFIG: database.yml
+      MUNAGI_ENV: ""
+    status: 1
+    stdout: |
+      CREATE TABLE "t" (
+        "id" bigserial NOT NULL,
+        PRIMARY KEY ("id")
+      );
+    stderr: ""
+  - run: diff a.schema b.schema
+    env:
+      MUNAGI_CONFIG: database.yml
+      MUNAGI_ENV: test
+    status: 1
+    stdout: |
+      CREATE TABLE `t` (
+        `id` bigint NOT NULL AUTO_INCREMENT,
+        PRIMARY KEY (`id`)
+      );
+    stderr: ""
+  - run: diff -E development a.schema b.schema
+    env:
+      MUNAGI_CONFIG: database.yml
+      MUNAGI_ENV: test
+    status: 1
+    stdout: |
+      CREATE TABLE "t" (
+        "id" bigserial NOT NULL,
+        PRIMARY KEY ("id")
+      );
+    stderr: ""
+  - run: diff a.schema b.schema
+    env:
+      MUNAGI_CONFIG: "mysql2://127.0.0.1:1/none"
+    status: 1
+    stdout: |
+      CREATE TABLE `t` (
+        `id` bigint NOT NULL AUTO_INCREMENT,
+        PRIMARY KEY (`id`)
+      );
+    stderr: ""
+  - run: diff -c postgres://127.0.0.1:1/none a.schema b.schema
+    env:
+      MUNAGI_CONFIG: "mysql2://127.0.0.1:1/none"
+    status: 1
+    stdout: |
+      CREATE TABLE "t" (
+        "id" bigserial NOT NULL,
+        PRIMARY KEY ("id")
+      );
+    stderr: ""

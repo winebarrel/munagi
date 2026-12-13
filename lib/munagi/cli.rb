@@ -21,8 +21,9 @@ module Munagi
 
     def initialize(argv)
       @argv = argv.dup
-      @config = nil
-      @env = "development"
+      # -c and -E default to MUNAGI_CONFIG and MUNAGI_ENV; empty is unset.
+      @config = env_var("MUNAGI_CONFIG")
+      @env = env_var("MUNAGI_ENV") || "development"
       @file = "Schemafile"
       @output = nil
       @dry_run = false
@@ -64,11 +65,16 @@ module Munagi
 
     private
 
+    def env_var(name)
+      v = ENV.fetch(name, "")
+      v.empty? ? nil : v
+    end
+
     def parse_options
       OptionParser.new do |o|
         o.banner = "Usage: munagi <command> [options]"
-        o.on("-c", "--config CONF_OR_FILE", "database.yml, YAML string or postgres:// URL") { |v| @config = v }
-        o.on("-E", "--env ENVIRONMENT", "environment in the config (default: development)") { |v| @env = v }
+        o.on("-c", "--config CONF_OR_FILE", "database.yml, YAML string or postgres:// URL (default: $MUNAGI_CONFIG)") { |v| @config = v }
+        o.on("-E", "--env ENVIRONMENT", "environment in the config (default: $MUNAGI_ENV or development)") { |v| @env = v }
         o.on("-f", "--file SCHEMAFILE", "Schemafile to apply (default: Schemafile)") { |v| @file = v }
         o.on("-o", "--output SCHEMAFILE", "file to export to (default: stdout)") { |v| @output = v }
         o.on("--dry-run", "show the SQL without running it") { @dry_run = true }
@@ -82,7 +88,7 @@ module Munagi
     end
 
     def spec
-      raise Error, "-c (--config) is required" if @config.nil?
+      raise Error, "-c (--config) or MUNAGI_CONFIG is required" if @config.nil?
 
       Config.load(@config, @env)
     end
@@ -218,7 +224,7 @@ module Munagi
                 elsif !@config.nil?
                   spec.dialect
                 else
-                  raise Error, "two Schemafiles need -c to tell the database type"
+                  raise Error, "two Schemafiles need -c or MUNAGI_CONFIG to tell the database type"
                 end
 
       from = specs[0].nil? ? load_dsl(dialect, @argv[0]) : nil

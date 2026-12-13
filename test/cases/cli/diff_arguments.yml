@@ -14,7 +14,9 @@ steps:
     stderr: |
       [ERROR] diff needs two sources: munagi diff SRC1 SRC2
   - run: diff a.schema b.schema
+    env:
+      MUNAGI_CONFIG: ""
     status: 1
     stdout: ""
     stderr: |
-      [ERROR] two Schemafiles need -c to tell the database type
+      [ERROR] two Schemafiles need -c or MUNAGI_CONFIG to tell the database type
