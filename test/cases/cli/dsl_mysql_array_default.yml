@@ -9,4 +9,4 @@ steps:
     status: 1
     stdout: ""
     stderr: |
-      [ERROR] array defaults are not supported on MySQL
+      [ERROR] Schemafile:2: array defaults are not supported on mysql

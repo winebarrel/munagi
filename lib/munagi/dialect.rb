@@ -288,6 +288,10 @@ module Munagi
       false
     end
 
+    def supports_array_default?
+      false
+    end
+
     # The create_table option for an auto-generated integer key.
     def serial_integer_id
       "id: :integer"
