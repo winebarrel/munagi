@@ -1,0 +1,76 @@
+# ============================================================
+#  munagi demo: blog schema (desired state)
+#  Edit this file freely, then run:
+#    munagi apply -c database.yml --dry-run
+# ============================================================
+
+# Added 'pinned' to the enum
+create_enum "post_status", ["draft", "published", "archived", "pinned"]
+
+# ---------- users ----------
+#  name -> display_name (renamed_from), +locale
+create_table "users", force: :cascade do |t|
+  t.string "email", null: false
+  t.string "display_name", null: false, renamed_from: "name"
+  t.string "locale", default: "en", null: false
+  t.jsonb "settings", default: {}, null: false
+  t.timestamps
+  t.index ["email"], name: "index_users_on_email", unique: true
+end
+
+# ---------- posts ----------
+#  +slug (generated column), +index_posts_on_created_at
+create_table "posts", force: :cascade do |t|
+  t.references "user", null: false
+  t.string "title", null: false
+  t.text "body", null: false
+  t.enum "status", enum_type: "post_status", default: "draft", null: false
+  t.string "tags", default: [], array: true
+  t.virtual "slug", type: :text, as: "lower((title)::text)", stored: true
+  t.datetime "published_at"
+  t.timestamps
+  t.index ["created_at"], name: "index_posts_on_created_at"
+  t.index ["published_at"], name: "index_posts_on_published_at", order: { published_at: :desc }, where: "status = 'published'::post_status"
+  t.check_constraint "status <> 'published'::post_status OR published_at IS NOT NULL", name: "posts_published_at_check"
+end
+
+# ---------- comments ----------
+#  +index on (post_id, created_at)
+create_table "comments", force: :cascade do |t|
+  t.references "post", null: false, index: false
+  t.references "user", null: false
+  t.text "body", null: false
+  t.timestamps
+  t.index ["post_id", "created_at"], name: "index_comments_on_post_id_and_created_at"
+end
+
+# ---------- sessions ----------
+#  removed: dropped only with --drop-table
+
+# ---------- page_views ----------
+#  +page_views_2027 partition
+create_table "page_views", primary_key: ["viewed_on", "post_id"], options: "PARTITION BY RANGE (viewed_on)", force: :cascade do |t|
+  t.bigint "post_id", null: false
+  t.date "viewed_on", null: false
+  t.integer "views", default: 0, null: false
+end
+
+create_partition "page_views_2026", partition_of: "page_views", for_values: "FROM ('2026-01-01') TO ('2027-01-01')"
+create_partition "page_views_2027", partition_of: "page_views", for_values: "FROM ('2027-01-01') TO ('2028-01-01')"
+
+add_foreign_key "comments", "posts", on_delete: :cascade
+add_foreign_key "comments", "users", on_delete: :cascade
+add_foreign_key "posts", "users", on_delete: :cascade
+
+# ---------- view ----------
+#  author is now display_name, +updated_at
+create_view "published_posts", sql_definition: <<-SQL
+  SELECT p.id,
+      p.title,
+      p.published_at,
+      p.updated_at,
+      u.display_name AS author
+     FROM posts p
+       JOIN users u ON u.id = p.user_id
+    WHERE p.status = 'published'::post_status
+SQL

@@ -20,6 +20,12 @@ The archives, `checksums.txt` and the binary in each archive have GitHub attesta
 gh attestation verify munagi_0.1.0_linux_amd64.tar.gz -R winebarrel/munagi
 ```
 
+The demo image bundles PostgreSQL and a sample Schemafile:
+
+```sh
+docker run --rm -it ghcr.io/winebarrel/munagi-demo
+```
+
 ## Usage
 
 ```sh
@@ -171,4 +177,4 @@ Each test case is a YAML file in `test/cases`: `cli` runs without a database, `p
 
 ## Release
 
-Set the version in `lib/munagi/version.rb`, merge it, and push the tag `vX.Y.Z`. The Release workflow builds the binaries, makes the archives and `checksums.txt`, attests them and creates the GitHub release. The Linux binaries are built on Debian 12, so that they need only glibc 2.34.
+Set the version in `lib/munagi/version.rb`, merge it, and push the tag `vX.Y.Z`. The Release workflow builds the binaries, makes the archives and `checksums.txt`, attests them and creates the GitHub release. It also pushes the demo image, which `demo/Dockerfile` builds from the source; a change to `demo/` on main pushes it again. The Linux binaries are built on Debian 12, so that they need only glibc 2.34.
