@@ -1,6 +1,9 @@
 module Munagi
   # Keyword options of one DSL call, keyed by name.
   class Opts
+    # Where the call is, as "path:line".
+    attr_reader :where
+
     def initialize(where, node)
       @where = where
       @nodes = {}
@@ -125,7 +128,7 @@ module Munagi
       end
       @pending_constraints.each do |c|
         t = @schema.tables[c.table]
-        raise Error, "constraint `#{c.name}`: table `#{c.table}` is not defined" if t.nil?
+        raise Error, "#{c.source}: table `#{c.table}` of constraint `#{c.name}` is not defined" if t.nil?
 
         add_constraint_to(t, c)
       end
@@ -148,10 +151,11 @@ module Munagi
       @sources.pop
     end
 
+    # A syntax error says its line; label is the file.
     def parse(src, label)
       AST.parse(src)
     rescue Error => e
-      raise Error, "#{label}: #{e.message}"
+      raise Error, "#{label}:#{e.message}"
     end
 
     # What a plugin gives for a statement munagi does not know, parsed;
@@ -315,6 +319,7 @@ module Munagi
       rescue Error => e
         raise Error, "#{where(path, n)}: #{e.message}"
       end
+      p.source = where(path, n)
       @schema.partitions[name] = p
     end
 
@@ -334,6 +339,7 @@ module Munagi
         raise Error, "#{where(path, n)}: materialized views are not supported on #{@d.name}"
       end
 
+      view.source = where(path, n)
       @schema.views[name] = view
     end
 
@@ -342,6 +348,7 @@ module Munagi
 
       args, = split_args(n)
       @schema.executes << arg_str(path, n, args[0], "SQL")
+      @schema.execute_sources << where(path, n)
     end
 
     def create_table(n, path)
@@ -353,6 +360,7 @@ module Munagi
       opts.warn_unknown(%w[id primary_key force comment default options if_not_exists limit charset collation unsigned
                            renamed_from])
       table = Table.new(name)
+      table.source = where(path, n)
       table.renamed_from = opts.str("renamed_from")
       table.comment = opts.str("comment")
       table.charset = opts.str("charset")
@@ -413,6 +421,7 @@ module Munagi
               plugin_type(type) || @d.canonical(type)
             end
       col = Column.new(opts.str("primary_key") || "id", sql)
+      col.source = where(path, n)
       col.null = false
       if serial
         col.default = Value.new("serial", "")
@@ -521,11 +530,12 @@ module Munagi
     def add_column_to(table, col, path, n)
       raise Error, "#{where(path, n)}: column `#{col.name}` of `#{table.name}` is already defined" unless table.column(col.name).nil?
 
+      col.source = where(path, n)
       table.columns << col
     end
 
     def add_index_to(table, idx)
-      raise Error, "index `#{idx.name}` of `#{table.name}` is already defined" unless table.index(idx.name).nil?
+      raise Error, "#{idx.source}: index `#{idx.name}` of `#{table.name}` is already defined" unless table.index(idx.name).nil?
 
       table.indexes << idx
     end
@@ -533,15 +543,15 @@ module Munagi
     # add_index on a materialized view, as Rails writes it after the view.
     def add_view_index(idx)
       v = @schema.views[idx.table]
-      raise Error, "add_index: table `#{idx.table}` is not defined" if v.nil?
-      raise Error, "add_index: `#{idx.table}` is a view; only materialized views have indexes" unless v.materialized
-      raise Error, "index `#{idx.name}` of `#{v.name}` is already defined" unless v.index(idx.name).nil?
+      raise Error, "#{idx.source}: table `#{idx.table}` of index `#{idx.name}` is not defined" if v.nil?
+      raise Error, "#{idx.source}: `#{idx.table}` is a view; only materialized views have indexes" unless v.materialized
+      raise Error, "#{idx.source}: index `#{idx.name}` of `#{v.name}` is already defined" unless v.index(idx.name).nil?
 
       v.indexes << idx
     end
 
     def add_constraint_to(table, con)
-      raise Error, "constraint `#{con.name}` of `#{table.name}` is already defined" unless table.constraint(con.name).nil?
+      raise Error, "#{con.source}: constraint `#{con.name}` of `#{table.name}` is already defined" unless table.constraint(con.name).nil?
 
       table.constraints << con
     end
@@ -550,6 +560,7 @@ module Munagi
       opts.warn_unknown(%w[name validate])
       name = opts.str("name") || Util.default_constraint_name("chk", "#{table}_#{expression}_chk")
       con = Constraint.new("check", name, table)
+      con.source = opts.where
       con.expression = expression
       con.validate = opts.bool("validate", true)
       con
@@ -586,6 +597,7 @@ module Munagi
              end
       name = opts.str("name") || Util.default_constraint_name("uniq", "#{table}_#{cols.join("_and_")}_unique")
       con = Constraint.new("unique", name, table)
+      con.source = opts.where
       con.columns = cols
       con.nulls_not_distinct = opts.bool("nulls_not_distinct", false)
       con.deferrable = deferrable(opts, path, n)
@@ -597,6 +609,7 @@ module Munagi
       opts.warn_unknown(%w[name using where deferrable])
       name = opts.str("name") || Util.default_constraint_name("excl", "#{table}_#{expression}_excl")
       con = Constraint.new("exclusion", name, table)
+      con.source = opts.where
       con.expression = expression
       con.access_method = opts.str("using")
       con.where = opts.str("where")
@@ -833,6 +846,7 @@ module Munagi
       end
 
       idx = Index.new(name, table)
+      idx.source = opts.where
       idx.columns = columns
       idx.expression = expression
       idx.unique = opts.bool("unique", false)
@@ -909,6 +923,7 @@ module Munagi
         raise Error, "#{where(path, n)}: foreign key `#{fk.name}` of `#{fk.from_table}` is already defined"
       end
 
+      fk.source = where(path, n)
       @schema.foreign_keys << fk
     end
 

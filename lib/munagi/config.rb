@@ -43,13 +43,29 @@ module Munagi
         return spec
       end
 
-      text = File.exist?(conf) ? expand_erb(File.read(conf)) : conf
-      yaml = YAML.safe_load(text)
+      file = File.exist?(conf)
+      # Not a file, and not YAML of keys either: a file name, mistyped.
+      raise Error, "#{conf}: file not found" if !file && !conf.include?(":")
+
+      label = file ? conf : "the config"
+      yaml = parse_yaml(file ? expand_erb(File.read(conf)) : conf, label)
       raise Error, "invalid config: #{conf}" unless yaml.is_a?(Hash)
 
       h = yaml
-      h = yaml[env] if yaml[env].is_a?(Hash)
+      if yaml[env].is_a?(Hash)
+        h = yaml[env]
+      elsif yaml.values.any?(Hash)
+        # Settings by environment, as in database.yml, without this one.
+        envs = yaml.keys.select { |k| yaml[k].is_a?(Hash) }.map(&:to_s)
+        raise Error, "#{label}: environment `#{env}` is not defined (defined: #{envs.join(", ")}); give it with -E"
+      end
       from_hash(h)
+    end
+
+    def self.parse_yaml(text, label)
+      YAML.safe_load(text)
+    rescue Psych::SyntaxError => e
+      raise Error, "#{label}: invalid YAML: #{e.message.sub(/\A\(<unknown>\): /, "")}"
     end
 
     def self.from_url(url)

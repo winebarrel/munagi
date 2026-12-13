@@ -1,16 +1,25 @@
-desc: "A config that is not a hash, an unknown adapter or other ERB is an error"
+desc: "A config that is not a hash, an unknown adapter, other ERB, broken YAML, a missing environment or a missing file is an error"
 files:
   a.schema: ""
   erb.yml: |
     adapter: <%= 1 + 1 %>
   list.yml: |
     - a
+  broken.yml: |
+    development:
+      adapter: postgresql
+      host: [
+  production.yml: |
+    production:
+      adapter: postgresql
+    staging:
+      adapter: postgresql
 steps:
   - run: "diff -c 'just text' a.schema a.schema"
     status: 1
     stdout: ""
     stderr: |
-      [ERROR] invalid config: just text
+      [ERROR] just text: file not found
   - run: diff -c list.yml a.schema a.schema
     status: 1
     stdout: ""
@@ -26,3 +35,24 @@ steps:
     stdout: ""
     stderr: |
       [ERROR] ERB other than ENV[...] and ENV.fetch(...) is not supported in the config
+  - run: diff -c broken.yml a.schema a.schema
+    status: 1
+    stderr: |
+      [ERROR] broken.yml: invalid YAML: did not find expected node content while parsing a flow node at line 4 column 1
+  - run: "diff -c 'host: [' a.schema a.schema"
+    status: 1
+    stderr_match: '\A\[ERROR\] the config: invalid YAML: '
+  - run: diff -c production.yml a.schema a.schema
+    status: 1
+    stderr: |
+      [ERROR] production.yml: environment `development` is not defined (defined: production, staging); give it with -E
+  - run: diff -c production.yml -E staging a.schema a.schema
+    status: 0
+  - run: diff -c database.yml a.schema a.schema
+    status: 1
+    stderr: |
+      [ERROR] database.yml: file not found
+  - run: diff -c postgres://127.0.0.1:1/none a.schema nothere.schema
+    status: 1
+    stderr: |
+      [ERROR] nothere.schema: file not found

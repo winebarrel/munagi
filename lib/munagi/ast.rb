@@ -86,7 +86,7 @@ module Munagi
       when "V" then Node.new("lvar", rest, @line, [])
       when "X"
         f = rest.split(" ", 2)
-        raise Error, "line #{f[0]}: syntax error: #{f[1]}"
+        raise Error, "#{f[0]}: syntax error: #{f[1]}"
       else
         f = rest.split
         Node.new("error", f[0] || "unknown", (f[1] || "0").to_i, [])

@@ -42,10 +42,11 @@ module Munagi
   # generated is the expression of a generated column (t.virtual), which
   # is stored when `stored`.
   class Column
-    attr_accessor :name, :sql_type, :array, :null, :default, :comment, :collation, :enum_type, :renamed_from, :generated,
+    attr_accessor :source, :name, :sql_type, :array, :null, :default, :comment, :collation, :enum_type, :renamed_from, :generated,
                   :stored
 
     def initialize(name, sql_type)
+      @source = nil
       @name = name
       @sql_type = sql_type
       @enum_type = nil
@@ -71,10 +72,11 @@ module Munagi
 
   # opclasses gives a column's operator class, where it is not the default.
   class Index
-    attr_accessor :name, :table, :columns, :expression, :unique, :access_method, :where, :orders, :lengths, :index_type,
+    attr_accessor :source, :name, :table, :columns, :expression, :unique, :access_method, :where, :orders, :lengths, :index_type,
                   :opclasses
 
     def initialize(name, table)
+      @source = nil
       @name = name
       @table = table
       @columns = []
@@ -105,9 +107,10 @@ module Munagi
   end
 
   class ForeignKey
-    attr_accessor :name, :from_table, :to_table, :columns, :primary_key, :on_delete, :on_update
+    attr_accessor :source, :name, :from_table, :to_table, :columns, :primary_key, :on_delete, :on_update
 
     def initialize(name, from_table, to_table)
+      @source = nil
       @name = name
       @from_table = from_table
       @to_table = to_table
@@ -127,10 +130,11 @@ module Munagi
   # A table constraint. kind is check, unique or exclusion. A check or
   # exclusion constraint has an expression; a unique one has columns.
   class Constraint
-    attr_accessor :kind, :name, :table, :expression, :columns, :validate, :deferrable, :access_method, :where,
+    attr_accessor :source, :kind, :name, :table, :expression, :columns, :validate, :deferrable, :access_method, :where,
                   :nulls_not_distinct
 
     def initialize(kind, name, table)
+      @source = nil
       @kind = kind
       @name = name
       @table = table
@@ -145,10 +149,11 @@ module Munagi
   end
 
   class Table
-    attr_accessor :name, :columns, :primary_key, :indexes, :comment, :charset, :collation, :engine, :constraints,
+    attr_accessor :source, :name, :columns, :primary_key, :indexes, :comment, :charset, :collation, :engine, :constraints,
                   :renamed_from, :primary_key_name, :partition_by
 
     def initialize(name)
+      @source = nil
       @name = name
       @renamed_from = nil
       @primary_key_name = nil
@@ -179,9 +184,10 @@ module Munagi
   # A PostgreSQL partition: CREATE TABLE name PARTITION OF parent bound.
   # bound is what follows FOR VALUES, or DEFAULT.
   class Partition
-    attr_accessor :name, :parent, :bound, :partition_by
+    attr_accessor :source, :name, :parent, :bound, :partition_by
 
     def initialize(name, parent, bound)
+      @source = nil
       @name = name
       @parent = parent
       @bound = bound
@@ -191,9 +197,10 @@ module Munagi
 
   # indexes are those of a materialized view.
   class View
-    attr_accessor :name, :definition, :materialized, :indexes
+    attr_accessor :source, :name, :definition, :materialized, :indexes
 
     def initialize(name, definition, materialized)
+      @source = nil
       @name = name
       @definition = definition
       @materialized = materialized
@@ -216,8 +223,11 @@ module Munagi
     end
   end
 
+  # A model object's source is where the Schemafile gives it, as
+  # "path:line"; nil for one read from the database. execute_sources are
+  # those of executes.
   class Schema
-    attr_accessor :tables, :foreign_keys, :extensions, :executes, :enums, :views, :partitions
+    attr_accessor :tables, :foreign_keys, :extensions, :executes, :enums, :views, :partitions, :execute_sources
 
     def initialize
       @tables = {}
@@ -227,6 +237,7 @@ module Munagi
       @foreign_keys = []
       @extensions = []
       @executes = []
+      @execute_sources = []
     end
 
     def table_names

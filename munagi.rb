@@ -18,4 +18,6 @@ require_relative "lib/munagi/diff"
 require_relative "lib/munagi/config"
 require_relative "lib/munagi/cli"
 
+# Keep the SQL printed before an error in order with it, also in a pipe.
+$stdout.sync = true
 exit Munagi::CLI.new(ARGV).run

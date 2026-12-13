@@ -19,7 +19,7 @@ steps:
     stderr_match: '\A\[ERROR\] plugin missing: No such file or directory'
   - run: diff -c postgres://127.0.0.1:1/none --plugin broken.rb empty.schema Schemafile
     status: 1
-    stderr_match: '\A\[ERROR\] Schemafile:1: plugin output: line 1: syntax error'
+    stderr_match: '\A\[ERROR\] Schemafile:1: plugin output:1: syntax error'
   - run: diff -c postgres://127.0.0.1:1/none --plugin recursive.rb empty.schema Schemafile
     status: 1
     stderr: |
