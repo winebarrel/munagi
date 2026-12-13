@@ -1,0 +1,33 @@
+desc: "Check constraints and the expressions and WHERE of indexes in the layout of PostgreSQL before 16, with more parentheses, are the same: the database prints them again to compare. A real change still recreates them"
+from: |
+  create_table "logs", force: :cascade do |t|
+    t.string "slug"
+    t.jsonb "data"
+    t.string "owner_type"
+    t.bigint "owner_id"
+    t.index "((data ->> 'user_id'::text))", name: "index_logs_on_user_id", where: "slug::text = ANY (ARRAY['a'::character varying, 'b'::character varying]::text[])"
+    t.check_constraint "owner_type IS NULL AND owner_id IS NULL OR owner_type::text = 'User'::text AND owner_id IS NOT NULL", name: "check_owner"
+  end
+to: |
+  create_table "logs", force: :cascade do |t|
+    t.string "slug"
+    t.jsonb "data"
+    t.string "owner_type"
+    t.bigint "owner_id"
+    t.index "((data ->> 'user_id'::text))", name: "index_logs_on_user_id", where: "((slug)::text = ANY ((ARRAY['a'::character varying, 'b'::character varying])::text[]))"
+    t.check_constraint "(((owner_type IS NULL) AND (owner_id IS NULL)) OR (((owner_type)::text = 'User'::text) AND (owner_id IS NOT NULL)))", name: "check_owner"
+  end
+database_sql: ""
+files:
+  changed.schema: |
+    create_table "logs", force: :cascade do |t|
+      t.string "slug"
+      t.jsonb "data"
+      t.string "owner_type"
+      t.bigint "owner_id"
+      t.index "((data ->> 'user_id'::text))", name: "index_logs_on_user_id", where: "((slug)::text = ANY ((ARRAY['a'::character varying, 'c'::character varying])::text[]))"
+      t.check_constraint "(((owner_type IS NULL) AND (owner_id IS NULL)) OR (((owner_type)::text = 'Org'::text) AND (owner_id IS NOT NULL)))", name: "check_owner"
+    end
+steps:
+  - run: apply -c $URL -f changed.schema --dry-run
+    stdout_match: 'ALTER TABLE "logs" DROP CONSTRAINT "check_owner";\n(.|\n)*DROP INDEX "index_logs_on_user_id";\n(.|\n)*CREATE INDEX "index_logs_on_user_id"'
