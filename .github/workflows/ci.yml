@@ -12,9 +12,9 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@v1.349.0
         with:
           ruby-version: "4.0"
           bundler-cache: true
@@ -80,10 +80,10 @@ jobs:
       MUNAGI_TEST_PG_URL: ${{ matrix.postgresql && 'postgres://postgres:pass@127.0.0.1:5432/munagi_test' || '' }}
       MUNAGI_TEST_MYSQL_URL: ${{ matrix.mysql && 'mysql2://root:pass@127.0.0.1:3306/munagi_test' || '' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       # test/run.rb reads the test cases; it needs only the standard library.
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@v1.349.0
         with:
           ruby-version: "4.0"
 
@@ -97,12 +97,12 @@ jobs:
 
       - name: Cache Spinel
         id: cache-spinel
-        uses: actions/cache@v6
+        uses: actions/cache@v6.1.0
         with:
           path: spinel
           key: spinel-${{ runner.os }}-${{ env.SPINEL_VERSION }}
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         if: steps.cache-spinel.outputs.cache-hit != 'true'
         with:
           repository: matz/spinel
@@ -129,7 +129,7 @@ jobs:
         if: matrix.coverage
         run: make coverage SPINEL_DIR="$PWD/spinel"
 
-      - uses: codecov/codecov-action@v7
+      - uses: codecov/codecov-action@v7.1.1
         if: matrix.coverage
         with:
           files: build/cov/codecov.json

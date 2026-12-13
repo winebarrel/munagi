@@ -19,7 +19,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - id: version
         run: |
@@ -55,9 +55,9 @@ jobs:
             build-essential git ruby ruby-dev curl ca-certificates
           gem install prism
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           repository: matz/spinel
           ref: ${{ env.SPINEL_VERSION }}
@@ -83,7 +83,7 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: munagi-linux-${{ matrix.arch }}
           path: munagi
@@ -96,14 +96,14 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       # Spinel's build runs Ruby scripts that need prism.
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@v1.349.0
         with:
           ruby-version: "4.0"
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           repository: matz/spinel
           ref: ${{ env.SPINEL_VERSION }}
@@ -125,7 +125,7 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: munagi-darwin-arm64
           path: munagi
@@ -141,10 +141,10 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       # Each artifact is a directory munagi-<os>-<arch> holding the binary.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           pattern: munagi-*
           path: build/bin
@@ -167,17 +167,17 @@ jobs:
       # checksums.txt itself, then the binaries for a check of an installed
       # munagi.
       - name: Attest the archives
-        uses: actions/attest@v4
+        uses: actions/attest@v4.2.2
         with:
           subject-checksums: build/dist/checksums.txt
 
       - name: Attest checksums.txt
-        uses: actions/attest@v4
+        uses: actions/attest@v4.2.2
         with:
           subject-path: build/dist/checksums.txt
 
       - name: Attest the binaries
-        uses: actions/attest@v4
+        uses: actions/attest@v4.2.2
         with:
           subject-path: build/bin/munagi-*/munagi
 
