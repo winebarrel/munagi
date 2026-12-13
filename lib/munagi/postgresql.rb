@@ -179,6 +179,25 @@ module Munagi
       ["CREATE EXTENSION IF NOT EXISTS #{quote(name)}"]
     end
 
+    # The type as format_type() prints it: quoted only when it has to be.
+    def enum_type_sql(name)
+      name.match?(/\A[a-z_][a-z0-9_]*\z/) ? name : quote(name)
+    end
+
+    def create_enum(name, values)
+      ["CREATE TYPE #{quote(name)} AS ENUM (" + values.map { |v| literal(v) }.join(", ") + ")"]
+    end
+
+    def add_enum_value(name, value, position, neighbor)
+      s = "ALTER TYPE #{quote(name)} ADD VALUE #{literal(value)}"
+      s += " #{position} #{literal(neighbor)}" unless neighbor.nil?
+      [s]
+    end
+
+    def drop_enum(name)
+      ["DROP TYPE #{quote(name)}"]
+    end
+
     def column_type(c)
       if c.serial? && !c.array
         case canonical(c.sql_type)
@@ -225,7 +244,12 @@ module Munagi
       table = quote(t.name)
       col = quote(desired.name)
       sqls = []
-      sqls << "ALTER TABLE #{table} ALTER COLUMN #{col} TYPE #{desired.full_type}" unless same_type?(current, desired)
+      unless same_type?(current, desired)
+        s = "ALTER TABLE #{table} ALTER COLUMN #{col} TYPE #{desired.full_type}"
+        # Neither text nor an enum converts to the other implicitly.
+        s += " USING #{col}::text::#{desired.full_type}" unless current.enum_type.nil? && desired.enum_type.nil?
+        sqls << s
+      end
 
       unless same_default?(current, desired)
         d = desired.default
@@ -296,6 +320,7 @@ module Munagi
       db.query("SELECT extname FROM pg_extension ORDER BY extname").each do |r|
         schema.extensions << r.str("extname")
       end
+      load_enums(db, schema)
       load_tables(db, schema)
       load_columns(db, schema)
       load_primary_keys(db, schema)
@@ -306,6 +331,20 @@ module Munagi
     end
 
     private
+
+    def load_enums(db, schema)
+      db.query(<<~SQL).each do |r|
+        SELECT t.typname, e.enumlabel
+        FROM pg_type t
+        JOIN pg_enum e ON e.enumtypid = t.oid
+        WHERE t.typnamespace = current_schema()::regnamespace
+        ORDER BY t.typname, e.enumsortorder
+      SQL
+        name = r.str("typname")
+        schema.enums[name] = [] unless schema.enums.key?(name)
+        schema.enums[name] << r.str("enumlabel")
+      end
+    end
 
     def load_tables(db, schema)
       db.query(<<~SQL).each do |r|
@@ -326,6 +365,9 @@ module Munagi
                format_type(a.atttypid, a.atttypmod) AS type,
                a.attndims > 0 OR t.typcategory = 'A' AS is_array,
                format_type(CASE WHEN t.typcategory = 'A' THEN t.typelem ELSE a.atttypid END, a.atttypmod) AS elem_type,
+               (SELECT et.typname FROM pg_type et
+                WHERE et.oid = CASE WHEN t.typcategory = 'A' THEN t.typelem ELSE a.atttypid END
+                  AND et.typtype = 'e') AS enum_type,
                a.attnotnull, a.attidentity,
                pg_get_expr(d.adbin, d.adrelid) AS default,
                col_description(a.attrelid, a.attnum) AS comment
@@ -343,6 +385,7 @@ module Munagi
         is_array = r.str("is_array") == "t"
         col = Column.new(r.str("attname"), is_array ? r.str("elem_type") : r.str("type"))
         col.array = is_array
+        col.enum_type = r["enum_type"]
         col.null = r.str("attnotnull") != "t"
         col.comment = r["comment"]
         col.default = if r.str("attidentity") == ""

@@ -8,10 +8,15 @@ module Munagi
     def dump(schema)
       parts = []
       parts << schema.extensions.map { |e| "enable_extension #{e.inspect}" }.join("\n") unless schema.extensions.empty?
+      parts << enums(schema).join("\n") unless schema.enums.empty?
       schema.table_names.each { |name| parts << dump_table(schema.tables[name]) }
       fks = foreign_keys(schema)
       parts << fks.map { |fk| dump_foreign_key(fk) }.join("\n") unless fks.empty?
       parts.join("\n\n") + "\n"
+    end
+
+    def enums(schema)
+      schema.enums.keys.sort.map { |name| "create_enum #{name.inspect}, #{schema.enums[name].inspect}" }
     end
 
     def foreign_keys(schema)
@@ -106,7 +111,13 @@ module Munagi
       opts.concat(dt.suffix)
       opts << "array: true" if c.array
 
-      line = type == "column" ? "t.column #{c.name.inspect}, #{(dt.raw || c.sql_type).inspect}" : "t.#{type} #{c.name.inspect}"
+      line = if !c.enum_type.nil?
+               "t.enum #{c.name.inspect}, enum_type: #{c.enum_type.inspect}"
+             elsif type == "column"
+               "t.column #{c.name.inspect}, #{(dt.raw || c.sql_type).inspect}"
+             else
+               "t.#{type} #{c.name.inspect}"
+             end
       opts.empty? ? line : "#{line}, #{opts.join(", ")}"
     end
 

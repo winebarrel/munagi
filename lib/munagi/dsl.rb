@@ -169,6 +169,7 @@ module Munagi
         when "add_check_constraint" then add_check_constraint(n, path)
         when "add_foreign_key" then add_foreign_key(n, path)
         when "enable_extension" then enable_extension(n, path)
+        when "create_enum" then create_enum(n, path)
         when "execute" then execute(n, path)
         when "require", "require_relative" then require_file(n, path)
         else unsupported(path, n)
@@ -202,6 +203,33 @@ module Munagi
       args, = split_args(n)
       name = arg_str(path, n, args[0], "extension name")
       @schema.extensions << name unless @schema.extensions.include?(name)
+    end
+
+    def create_enum(n, path)
+      args, = split_args(n)
+      name = arg_str(path, n, args[0], "enum name")
+      raise Error, "#{where(path, n)}: enum values are missing" if args.length < 2 || args[1].kind != "array"
+
+      enum_type_sql(name, path, n)
+      raise Error, "#{where(path, n)}: enum `#{name}` is already defined" if @schema.enums.key?(name)
+
+      @schema.enums[name] = args[1].children.map { |c| arg_str(path, n, c, "enum value") }
+    end
+
+    def enum_type_sql(name, path, n)
+      @d.enum_type_sql(name)
+    rescue Error => e
+      raise Error, "#{where(path, n)}: #{e.message}"
+    end
+
+    # t.enum "mood", enum_type: "mood". Rails uses the column name when
+    # enum_type is left out.
+    def build_enum_column(name, opts, path, n)
+      type = opts.str("enum_type") || name
+      col = Column.new(name, enum_type_sql(type, path, n))
+      col.enum_type = type
+      apply_column_options(col, opts, path, n)
+      col
     end
 
     def execute(n, path)
@@ -306,6 +334,15 @@ module Munagi
           end
         when "references", "belongs_to"
           args.each { |a| references(table, arg_str(path, n, a, "reference name"), opts, path, n) }
+        when "enum"
+          raise Error, "#{where(path, n)}: column name is missing" if args.empty?
+
+          opts.warn_unknown(COLUMN_OPTIONS + ["enum_type"])
+          args.each do |a|
+            col = build_enum_column(arg_str(path, n, a, "column name"), opts, path, n)
+            add_column_to(table, col, path, n)
+            column_index(table, col, opts, path, n)
+          end
         when "column"
           name = arg_str(path, n, args[0], "column name")
           type = arg_str(path, n, args[1], "column type")
