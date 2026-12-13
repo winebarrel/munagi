@@ -145,7 +145,10 @@ module Munagi
     def alter_table(cur, t)
       pk_changed = cur.primary_key != t.primary_key ||
                    t.primary_key.any? { |c| !same_pk_column?(cur.column(c), t.column(c)) }
-      Munagi.warn("primary key of `#{t.name}` differs, but munagi does not change primary keys") if pk_changed
+      change_pk = pk_changed && @d.allow_pk_change
+      Munagi.warn("primary key of `#{t.name}` differs; use --allow-pk-change to change it") if pk_changed && !change_pk
+      pk_cols = pk_changed ? (cur.primary_key + t.primary_key).uniq : []
+      pk_sqls = []
 
       opt = @d.table_options_differ(cur, t)
       Munagi.warn("table option `#{opt}` of `#{t.name}` differs, but munagi does not change table options") unless opt.nil?
@@ -171,20 +174,29 @@ module Munagi
       end
 
       t.columns.each do |c|
-        next if pk_changed && (t.primary_key.include?(c.name) || cur.primary_key.include?(c.name))
+        in_pk = pk_cols.include?(c.name)
+        next if in_pk && !change_pk
 
+        out = in_pk ? pk_sqls : @sqls
         old = cur.column(c.name)
         if old.nil?
-          @sqls.concat(@d.add_column(t, c))
+          out.concat(@d.add_column(t, c))
         elsif !@d.same_column?(old, c)
-          @sqls.concat(@d.alter_column(t, old, c))
+          out.concat(@d.alter_column(t, old, c))
         end
       end
 
       cur.columns.each do |c|
-        next if pk_changed && cur.primary_key.include?(c.name)
+        in_pk = pk_cols.include?(c.name)
+        next if in_pk && !change_pk
+        next unless t.column(c.name).nil?
 
-        @sqls.concat(@d.drop_column(t, c)) if t.column(c.name).nil?
+        (in_pk ? pk_sqls : @sqls).concat(@d.drop_column(t, c))
+      end
+      if change_pk
+        # Keep the key itself when only its columns change, so that foreign keys
+        # that refer to it need not be dropped.
+        @sqls.concat(cur.primary_key == t.primary_key ? pk_sqls : @d.change_primary_key(cur, t, pk_sqls))
       end
 
       t.indexes.each do |i|

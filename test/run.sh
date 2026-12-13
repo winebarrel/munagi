@@ -85,6 +85,14 @@ run_tests() {
     "$(last_line "$M" apply -c "$URL" -f test/fixtures/rename_after.schema --dry-run 2>/dev/null)" "No change"
 
   reset_db
+  "$M" apply -c "$URL" -f test/fixtures/pk_before.schema >/dev/null
+  check "primary keys are kept without --allow-pk-change" \
+    "$(last_line "$M" apply -c "$URL" -f test/fixtures/pk_after.schema --dry-run 2>/dev/null)" "No change"
+  "$M" apply -c "$URL" -f test/fixtures/pk_after.schema --allow-pk-change >/dev/null
+  check "primary keys change with --allow-pk-change" \
+    "$(last_line "$M" apply -c "$URL" -f test/fixtures/pk_after.schema --allow-pk-change --dry-run)" "No change"
+
+  reset_db
   load_sql "$dir/tables.sql"
   "$M" export -c "$URL" -o "$TMP/tables" >/dev/null
   check "existing tables round-trip" "$(last_line "$M" apply -c "$URL" -f "$TMP/tables" --dry-run)" "No change"

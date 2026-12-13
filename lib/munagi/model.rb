@@ -134,11 +134,12 @@ module Munagi
 
   class Table
     attr_accessor :name, :columns, :primary_key, :indexes, :comment, :charset, :collation, :engine, :constraints,
-                  :renamed_from
+                  :renamed_from, :primary_key_name
 
     def initialize(name)
       @name = name
       @renamed_from = nil
+      @primary_key_name = nil
       @columns = []
       @primary_key = []
       @indexes = []
