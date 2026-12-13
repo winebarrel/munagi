@@ -1,14 +1,14 @@
 module MunagiDB
   ffi_func :mdb_open_pg, [:str], :ptr
-  ffi_func :mdb_open_mysql, [:str, :str, :str, :str, :int, :str], :ptr
+  ffi_func :mdb_open_mysql, %i[str str str str int str], :ptr
   ffi_func :mdb_open_error, [], :str
-  ffi_func :mdb_query, [:ptr, :str], :int
+  ffi_func :mdb_query, %i[ptr str], :int
   ffi_func :mdb_error, [:ptr], :str
   ffi_func :mdb_nrows, [:ptr], :int
   ffi_func :mdb_nfields, [:ptr], :int
-  ffi_func :mdb_fname, [:ptr, :int], :str
-  ffi_func :mdb_value, [:ptr, :int, :int], :str
-  ffi_func :mdb_isnull, [:ptr, :int, :int], :int
+  ffi_func :mdb_fname, %i[ptr int], :str
+  ffi_func :mdb_value, %i[ptr int int], :str
+  ffi_func :mdb_isnull, %i[ptr int int], :int
   ffi_func :mdb_close, [:ptr], :void
 end
 

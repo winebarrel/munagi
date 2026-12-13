@@ -28,14 +28,14 @@ module Munagi
       "host" => "host", "hostaddr" => "hostaddr", "port" => "port", "database" => "dbname", "dbname" => "dbname",
       "username" => "user", "user" => "user", "password" => "password", "sslmode" => "sslmode",
       "sslcert" => "sslcert", "sslkey" => "sslkey", "sslrootcert" => "sslrootcert",
-      "connect_timeout" => "connect_timeout", "application_name" => "application_name", "options" => "options",
+      "connect_timeout" => "connect_timeout", "application_name" => "application_name", "options" => "options"
     }.freeze
 
     MYSQL_ADAPTERS = %w[mysql mysql2 trilogy].freeze
     PG_ADAPTERS = %w[postgresql postgres postgis].freeze
 
     def self.load(conf, env)
-      return from_url(conf) if conf.match?(/\A[a-z0-9]+:\/\//)
+      return from_url(conf) if conf.match?(%r{\A[a-z0-9]+://})
 
       if conf.match?(/\A\s*\w+\s*=/)
         spec = ConnSpec.new("postgresql")
@@ -53,13 +53,13 @@ module Munagi
     end
 
     def self.from_url(url)
-      m = url.match(/\A([a-z0-9]+):\/\/(?:([^:@\/]*)(?::([^@\/]*))?@)?([^:\/?]*)(?::(\d+))?(?:\/([^?]*))?(?:\?(.*))?\z/)
+      m = url.match(%r{\A([a-z0-9]+)://(?:([^:@/]*)(?::([^@/]*))?@)?([^:/?]*)(?::(\d+))?(?:/([^?]*))?(?:\?(.*))?\z})
       raise Error, "invalid URL: #{url}" if m.nil?
 
       scheme = m[1]
       if PG_ADAPTERS.include?(scheme) || scheme == "postgres"
         spec = ConnSpec.new("postgresql")
-        spec.conninfo = scheme == "postgresql" || scheme == "postgres" ? url : url.sub(/\A[a-z0-9]+:/, "postgres:")
+        spec.conninfo = %w[postgresql postgres].include?(scheme) ? url : url.sub(/\A[a-z0-9]+:/, "postgres:")
         return spec
       end
       raise Error, "unsupported adapter: #{scheme}" unless MYSQL_ADAPTERS.include?(scheme)
@@ -78,7 +78,7 @@ module Munagi
     end
 
     def self.decode(s)
-      s.gsub(/%([0-9A-Fa-f]{2})/) { $1.to_i(16).chr }
+      s.gsub(/%([0-9A-Fa-f]{2})/) { ::Regexp.last_match(1).to_i(16).chr }
     end
 
     def self.from_hash(h)
@@ -99,7 +99,7 @@ module Munagi
       return from_url(h["url"].to_s) unless h["url"].nil?
 
       parts = []
-      h.keys.each do |k|
+      h.each_key do |k|
         key = PG_KEYS[k.to_s]
         next if key.nil? || h[k].nil?
 
@@ -112,8 +112,10 @@ module Munagi
     end
 
     def self.expand_erb(text)
-      text = text.gsub(/<%=\s*ENV\[["'](\w+)["']\]\s*%>/) { ENV[$1] || "" }
-      text = text.gsub(/<%=\s*ENV\.fetch\(["'](\w+)["'],\s*["']([^"']*)["']\)\s*%>/) { ENV[$1] || $2 }
+      text = text.gsub(/<%=\s*ENV\[["'](\w+)["']\]\s*%>/) { ENV[::Regexp.last_match(1)] || "" }
+      text = text.gsub(/<%=\s*ENV\.fetch\(["'](\w+)["'],\s*["']([^"']*)["']\)\s*%>/) do
+        ENV[::Regexp.last_match(1)] || ::Regexp.last_match(2)
+      end
       raise Error, "ERB other than ENV[...] and ENV.fetch(...) is not supported in the config" if text.include?("<%")
 
       text

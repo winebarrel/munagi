@@ -21,7 +21,7 @@ module Munagi
     end
 
     def same?(other, numeric_column)
-      return @text.to_f == other.text.to_f if numeric_column && numeric? && other.numeric?
+      return @text.to_f == other.text.to_f if numeric_column && numeric? && other.numeric? # rubocop:disable Lint/FloatComparison -- both are parsed from the same literal forms
       return false if @kind != other.kind
       return @items == other.items if @kind == "array"
       return Util.squish_parens(@text).downcase == Util.squish_parens(other.text).downcase if @kind == "expr"
@@ -33,7 +33,7 @@ module Munagi
       case @kind
       when "str" then @text.inspect
       when "expr" then "-> { #{@text.inspect} }"
-      when "array" then "[" + @items.map { |i| i.inspect }.join(", ") + "]"
+      when "array" then "[" + @items.map(&:inspect).join(", ") + "]"
       else @text
       end
     end
@@ -148,7 +148,7 @@ module Munagi
     end
 
     def filter!(only, ignore)
-      @tables.keys.each do |name|
+      @tables.each_key do |name|
         next if Util.target?(name, only, ignore)
 
         @tables.delete(name)

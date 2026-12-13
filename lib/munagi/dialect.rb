@@ -50,7 +50,7 @@ module Munagi
       Util.squish(sql.downcase)
     end
 
-    def numeric?(sql)
+    def numeric?(_sql)
       false
     end
 
@@ -70,7 +70,7 @@ module Munagi
       false
     end
 
-    def introspect(db)
+    def introspect(_db)
       Schema.new
     end
 
@@ -78,7 +78,7 @@ module Munagi
       "bigint"
     end
 
-    def pk_default(type)
+    def pk_default(_type)
       nil
     end
 
@@ -97,7 +97,7 @@ module Munagi
 
     # Attributes besides type, default, null and comment. `desired` is the
     # Schemafile side.
-    def same_extra?(current, desired)
+    def same_extra?(_current, _desired)
       true
     end
 
@@ -115,12 +115,12 @@ module Munagi
 
     # DDL. Each returns a list of statements.
 
-    def create_extension(name)
-      Munagi.warn("enable_extension is ignored on #{self.name}")
+    def create_extension(_name)
+      Munagi.warn("enable_extension is ignored on #{name}")
       []
     end
 
-    def create_table(t)
+    def create_table(_t)
       []
     end
 
@@ -128,7 +128,7 @@ module Munagi
       ["DROP TABLE #{quote(name)}"]
     end
 
-    def add_column(t, c)
+    def add_column(_t, _c)
       []
     end
 
@@ -136,27 +136,27 @@ module Munagi
       ["ALTER TABLE #{quote(t.name)} DROP COLUMN #{quote(c.name)}"]
     end
 
-    def alter_column(t, current, desired)
+    def alter_column(_t, _current, _desired)
       []
     end
 
-    def create_index(i)
+    def create_index(_i)
       []
     end
 
-    def drop_index(i)
+    def drop_index(_i)
       []
     end
 
-    def table_comment(t)
+    def table_comment(_t)
       []
     end
 
-    def table_options_differ(current, desired)
+    def table_options_differ(_current, _desired)
       nil
     end
 
-    def drop_foreign_key(fk)
+    def drop_foreign_key(_fk)
       []
     end
 
@@ -172,21 +172,21 @@ module Munagi
 
     # An index the database keeps for its own reasons, which the Schemafile
     # need not declare.
-    def implicit_index?(index, schema)
+    def implicit_index?(_index, _schema)
       false
     end
 
     # Schemafile output.
 
-    def table_options(t)
+    def table_options(_t)
       []
     end
 
-    def column_options(c, t)
+    def column_options(_c, _t)
       []
     end
 
-    def index_options(i)
+    def index_options(_i)
       []
     end
 

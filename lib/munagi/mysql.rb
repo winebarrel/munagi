@@ -30,7 +30,7 @@ module Munagi
       size = spec.size
       unsigned = spec.unsigned
       type = spec.type
-      if type == "unsigned_integer" || type == "unsigned_bigint"
+      if %w[unsigned_integer unsigned_bigint].include?(type)
         unsigned = true
         type = type == "unsigned_integer" ? "integer" : "bigint"
       end
@@ -62,7 +62,7 @@ module Munagi
             when "float"
               limit && limit > 24 ? "double" : "float"
             when "decimal", "numeric"
-              precision.nil? || precision < 0 ? "decimal(10,0)" : "decimal(#{precision},#{spec.scale || 0})"
+              precision.nil? || precision.negative? ? "decimal(10,0)" : "decimal(#{precision},#{spec.scale || 0})"
             when "boolean" then "tinyint(1)"
             when "date" then "date"
             when "json" then "json"
@@ -86,13 +86,17 @@ module Munagi
     end
 
     def temporal(base, precision, default)
-      p = precision.nil? ? -1 : (precision < 0 ? default : precision)
+      p = if precision.nil?
+            -1
+          else
+            (precision.negative? ? default : precision)
+          end
       p <= 0 ? base : "#{base}(#{p})"
     end
 
     ALIASES = {
       "integer" => "int", "bool" => "tinyint(1)", "boolean" => "tinyint(1)", "numeric" => "decimal",
-      "double precision" => "double", "real" => "double", "character varying" => "varchar", "dec" => "decimal",
+      "double precision" => "double", "real" => "double", "character varying" => "varchar", "dec" => "decimal"
     }.freeze
 
     def canonical(sql)
@@ -106,6 +110,7 @@ module Munagi
       return base if base == "tinyint(1)"
       return "tinyint(1)#{mods}" if base == "tinyint" && args == "(1)"
       return base + mods if INT_TYPES.include?(base)
+
       if base == "decimal"
         return "decimal(10,0)#{mods}" if args.empty?
         return "decimal(#{args[1..-2]},0)#{mods}" unless args.include?(",")
@@ -198,7 +203,7 @@ module Munagi
 
     def create_table(t)
       defs = t.columns.map { |c| "  " + column_def(c, c.collation) }
-      defs << "  PRIMARY KEY (" + t.primary_key.map { |c| quote(c) }.join(", ") + ")" unless t.primary_key.empty?
+      defs << ("  PRIMARY KEY (" + t.primary_key.map { |c| quote(c) }.join(", ") + ")") unless t.primary_key.empty?
       opts = []
       opts << "ENGINE=#{t.engine}" unless t.engine.nil?
       opts << "DEFAULT CHARSET=#{t.charset}" unless t.charset.nil?
@@ -248,7 +253,7 @@ module Munagi
     end
 
     def table_comment(t)
-      ["ALTER TABLE #{quote(t.name)} COMMENT = #{literal(t.comment || '')}"]
+      ["ALTER TABLE #{quote(t.name)} COMMENT = #{literal(t.comment || "")}"]
     end
 
     def table_options_differ(current, desired)
@@ -393,8 +398,8 @@ module Munagi
         if idx.nil?
           idx = Index.new(name, t.name)
           idx.unique = r.str("non_unique") == "0"
-          it = r.str("index_type").downcase
-          idx.index_type = it unless it == "btree" || it == "hash"
+          type = r.str("index_type").downcase
+          idx.index_type = type unless %w[btree hash].include?(type)
           t.indexes << idx
         end
 
