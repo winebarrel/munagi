@@ -1,5 +1,7 @@
 # munagi
 
+[![CI](https://github.com/winebarrel/munagi/actions/workflows/ci.yml/badge.svg)](https://github.com/winebarrel/munagi/actions/workflows/ci.yml)
+
 munagi is a schema management tool for PostgreSQL and MySQL in the style of [Ridgepole](https://github.com/ridgepole/ridgepole). It is compiled to a native binary with [Spinel](https://github.com/matz/spinel), so it needs neither Ruby nor Rails at run time.
 
 The Schemafile uses the Rails schema DSL. munagi reads it with prism and evaluates only declarations, so it cannot run arbitrary Ruby: no variables, loops or method definitions.
