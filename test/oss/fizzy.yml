@@ -1,0 +1,5 @@
+desc: "Kanban tracker by 37signals"
+repo: basecamp/fizzy
+ref: 64df0b6fdd348923989161c127be383ab020779c
+adapter: mysql
+plugins: [fizzy_uuid.rb]

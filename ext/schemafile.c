@@ -2,7 +2,10 @@
  * Parse a Schemafile with prism and serialize the subset of the AST that
  * munagi understands as line-oriented text. Each node is one line:
  *
- *   C name line has_recv argc has_block   call (then recv, args, block)
+ *   C name line has_recv argc has_block start length
+ *                                         call (then recv, args, block);
+ *                                         start and length give its source
+ *                                         in bytes, heredoc bodies included
  *   B n                                   statement list of n nodes
  *   S text / Y text                       string / symbol (\\ and \n escaped)
  *   I text / F text                       integer / float source text
@@ -58,6 +61,33 @@ static void error_node(pm_parser_t *p, sb_t *b, const char *what, const pm_node_
 
 static void walk(pm_parser_t *p, sb_t *b, const pm_node_t *n);
 
+/* A heredoc's body follows the line it starts on, outside the location of
+ * the call that takes it: the end of a node is the furthest of its own and
+ * that of the strings in it. */
+static bool furthest_end(const pm_node_t *n, void *data) {
+  const uint8_t **end = (const uint8_t **)data;
+  const uint8_t *e = n->location.end;
+  switch (PM_NODE_TYPE(n)) {
+  case PM_STRING_NODE:
+    if (((const pm_string_node_t *)n)->closing_loc.end != NULL) e = ((const pm_string_node_t *)n)->closing_loc.end;
+    break;
+  case PM_INTERPOLATED_STRING_NODE:
+    if (((const pm_interpolated_string_node_t *)n)->closing_loc.end != NULL)
+      e = ((const pm_interpolated_string_node_t *)n)->closing_loc.end;
+    break;
+  case PM_X_STRING_NODE:
+    e = ((const pm_x_string_node_t *)n)->closing_loc.end;
+    break;
+  case PM_INTERPOLATED_X_STRING_NODE:
+    e = ((const pm_interpolated_x_string_node_t *)n)->closing_loc.end;
+    break;
+  default:
+    break;
+  }
+  if (e > *end) *end = e;
+  return true;
+}
+
 static void walk_list(pm_parser_t *p, sb_t *b, const pm_node_list_t *l) {
   for (size_t i = 0; i < l->size; i++) walk(p, b, l->nodes[i]);
 }
@@ -89,7 +119,10 @@ static void walk(pm_parser_t *p, sb_t *b, const pm_node_t *n) {
     int has_block = c->block != NULL && PM_NODE_TYPE(c->block) == PM_BLOCK_NODE;
     sb_puts(b, "C ");
     sb_put(b, (const char *)nm->start, nm->length);
-    snprintf(tmp, sizeof tmp, " %d %d %zu %d\n", line_of(p, n->location.start), c->receiver != NULL, argc, has_block);
+    const uint8_t *end = n->location.end;
+    pm_visit_node(n, furthest_end, &end);
+    snprintf(tmp, sizeof tmp, " %d %d %zu %d %td %td\n", line_of(p, n->location.start), c->receiver != NULL, argc, has_block,
+             n->location.start - p->start, end - n->location.start);
     sb_puts(b, tmp);
     if (c->receiver) walk(p, b, c->receiver);
     if (c->arguments) walk_list(p, b, &c->arguments->arguments);

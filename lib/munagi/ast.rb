@@ -9,11 +9,12 @@ module Munagi
   #
   # kind is one of call, block, str, sym, int, float, kw, array, hash,
   # lambda, lvar or error. For a call, text is the method name, recv the
-  # receiver, children the arguments and body the block. For a hash,
-  # children holds keys and values alternately.
+  # receiver, children the arguments and body the block, and start and
+  # length its bytes in the source. For a hash, children holds keys and
+  # values alternately.
   class Node
     attr_reader :kind, :text, :line, :children
-    attr_accessor :recv, :body
+    attr_accessor :recv, :body, :start, :length
 
     def initialize(kind, text, line, children)
       @kind = kind
@@ -22,6 +23,8 @@ module Munagi
       @children = children
       @recv = nil
       @body = nil
+      @start = 0
+      @length = 0
     end
 
     def literal?
@@ -55,6 +58,8 @@ module Munagi
         f = rest.split
         @line = f[1].to_i
         node = Node.new("call", f[0], @line, [])
+        node.start = f[5].to_i
+        node.length = f[6].to_i
         node.recv = read if f[2] == "1"
         f[3].to_i.times { node.children << read }
         node.body = read if f[4] == "1"

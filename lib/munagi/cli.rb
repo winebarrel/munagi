@@ -26,6 +26,7 @@ module Munagi
       @split = false
       @tables = []
       @ignore_tables = []
+      @plugins = []
     end
 
     def run
@@ -71,6 +72,7 @@ module Munagi
         o.on("--split", "export each table to its own file") { @split = true }
         o.on("-t", "--tables TABLES", Array, "only these tables") { |v| @tables = v }
         o.on("--ignore-tables REGEX_LIST", Array, "skip tables matching these regexps") { |v| @ignore_tables = v }
+        o.on("--plugin FILE", "extend the Schemafile with this program (may be repeated)") { |v| @plugins << v }
       end.parse!(@argv)
     end
 
@@ -97,7 +99,7 @@ module Munagi
     def load_dsl(dialect, path)
       raise Error, "No Schemafile found (looking for: #{path})" unless File.exist?(path)
 
-      s = DSL.load(dialect, path)
+      s = DSL.load(dialect, path, Plugins.new(@plugins, dialect.name))
       s.filter!(@tables, @ignore_tables)
       s
     end

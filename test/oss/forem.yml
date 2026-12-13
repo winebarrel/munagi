@@ -1,0 +1,5 @@
+desc: "Community platform behind dev.to"
+repo: forem/forem
+ref: c92dfa9df21d80d574602fde3e33b959112a39c4
+adapter: postgresql
+plugins: [hair_trigger.rb]

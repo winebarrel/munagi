@@ -1,0 +1,26 @@
+desc: "A plugin that fails or cannot run is an error; what a plugin gives must parse, and is not expanded again"
+files:
+  failing.rb: |
+    exit 2
+  broken.rb: |
+    puts "create_table ("
+  recursive.rb: |
+    $stdin.read
+    puts %(audit_table "again")
+  Schemafile: |
+    audit_table "audits"
+steps:
+  - run: diff -c postgres://127.0.0.1:1/none --plugin failing.rb empty.schema Schemafile
+    status: 1
+    stderr: |
+      [ERROR] plugin failing.rb failed with status 2
+  - run: diff -c postgres://127.0.0.1:1/none --plugin missing empty.schema Schemafile
+    status: 1
+    stderr_match: '\A\[ERROR\] plugin missing: No such file or directory'
+  - run: diff -c postgres://127.0.0.1:1/none --plugin broken.rb empty.schema Schemafile
+    status: 1
+    stderr_match: '\A\[ERROR\] Schemafile:1: plugin output: line 1: syntax error'
+  - run: diff -c postgres://127.0.0.1:1/none --plugin recursive.rb empty.schema Schemafile
+    status: 1
+    stderr: |
+      [ERROR] Schemafile:1: plugin output:1: unsupported syntax: `audit_table`

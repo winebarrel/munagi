@@ -8,6 +8,8 @@
 #            a change upstream does not change the test
 #   path     the schema in the repository (default: db/schema.rb)
 #   adapter  postgresql or mysql
+#   plugins  munagi plugins in test/oss/plugins that the schema needs, for
+#            what the application adds to Rails
 #   setup_sql  SQL run in the empty database before the schema is applied,
 #            for what the application creates outside db/schema.rb, such
 #            as a function that a column default calls
@@ -31,7 +33,7 @@ require "uri"
 
 ROOT = File.expand_path("..", __dir__)
 MUNAGI = File.expand_path(ENV.fetch("MUNAGI", "munagi"), ROOT)
-KEYS = %w[desc repo ref path adapter setup_sql pending].freeze
+KEYS = %w[desc repo ref path adapter plugins setup_sql pending].freeze
 URL_ENV = { "postgresql" => "MUNAGI_TEST_PG_URL", "mysql" => "MUNAGI_TEST_MYSQL_URL" }.freeze
 
 class OssRunner
@@ -87,18 +89,18 @@ class OssRunner
       File.write(File.join(dir, "Schemafile"), download(c))
       reset_db(c["adapter"], url)
       client(c["adapter"], url, c["setup_sql"], use_db: true) if c["setup_sql"]
-      check(url)
+      check(url, (c["plugins"] || []).flat_map { |p| ["--plugin", File.join(ROOT, "test/oss/plugins", p)] })
     end
     report(name, c["pending"], error)
   end
 
   # Returns nil when the schema applies, round-trips and is idempotent,
   # otherwise what went wrong.
-  def check(url)
-    out, err, st = munagi("apply", "-c", url, "-f", "Schemafile")
+  def check(url, plugins)
+    out, err, st = munagi("apply", "-c", url, "-f", "Schemafile", *plugins)
     return "apply failed:\n#{tail(out + err)}" unless st.zero?
 
-    out, err, = munagi("apply", "-c", url, "-f", "Schemafile", "--dry-run")
+    out, err, = munagi("apply", "-c", url, "-f", "Schemafile", "--dry-run", *plugins)
     return "apply is not idempotent:\n#{tail(out + err)}" unless out.lines[1] == "No change\n"
 
     out, err, st = munagi("export", "-c", url, "-o", "exported.schema")

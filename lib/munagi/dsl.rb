@@ -87,16 +87,19 @@ module Munagi
   class DSL
     COLUMN_OPTIONS = %w[limit precision scale null default array comment index unsigned size collation renamed_from].freeze
 
-    def initialize(dialect)
+    def initialize(dialect, plugins = Plugins.new([], dialect.name))
       @d = dialect
+      @plugins = plugins
+      @sources = []
+      @expanding = false
       @schema = Schema.new
       @pending_indexes = []
       @pending_constraints = []
       @loading = []
     end
 
-    def self.load(dialect, path)
-      new(dialect).load_file(path)
+    def self.load(dialect, path, plugins = Plugins.new([], dialect.name))
+      new(dialect, plugins).load_file(path)
     end
 
     def load_file(path)
@@ -139,12 +142,51 @@ module Munagi
     end
 
     def eval_source(src, path)
-      begin
-        root = AST.parse(src)
-      rescue Error => e
-        raise Error, "#{path}: #{e.message}"
-      end
+      root = parse(src, path)
+      @sources << src
       eval_top(root, path)
+      @sources.pop
+    end
+
+    def parse(src, label)
+      AST.parse(src)
+    rescue Error => e
+      raise Error, "#{label}: #{e.message}"
+    end
+
+    # What a plugin gives for a statement munagi does not know, parsed;
+    # nil when no plugin takes it. What a plugin gives is not expanded
+    # again. In a table the statements go in a block of the table's
+    # variable, so that `t.string` reads `t` as that variable.
+    def expand(n, path, args, var = nil)
+      return nil if @expanding || @plugins.empty?
+
+      out = @plugins.expand(args, @sources.last.byteslice(n.start, n.length) || "")
+      return nil if out.nil?
+
+      label = "#{where(path, n)}: plugin output"
+      return [parse(out, label), out] if var.nil?
+
+      root = parse("expand do |#{var}|; #{out}\nend\n", label)
+      [root.children[0].body, out]
+    end
+
+    # Evaluate a plugin's output as if it stood in place of n.
+    def with_expansion(out)
+      @sources << out
+      @expanding = true
+      yield
+    ensure
+      @expanding = false
+      @sources.pop
+    end
+
+    # The SQL type a plugin gives for a column type munagi does not know.
+    def plugin_type(type)
+      return nil if @expanding || @d.column_types.include?(type)
+
+      t = @plugins.type(type)
+      t.nil? ? nil : @d.canonical(t)
     end
 
     def where(path, node)
@@ -163,7 +205,12 @@ module Munagi
           eval_top(n.body, path)
           next
         end
-        unsupported(path, n) unless n.recv.nil?
+        unless n.recv.nil?
+          root, out = expand(n, path, ["top"])
+          unsupported(path, n) if root.nil?
+          with_expansion(out) { eval_top(root, "#{where(path, n)}: plugin output") }
+          next
+        end
 
         case n.text
         when "create_table" then create_table(n, path)
@@ -177,7 +224,10 @@ module Munagi
         when "create_partition" then create_partition(n, path)
         when "execute" then execute(n, path)
         when "require", "require_relative" then require_file(n, path)
-        else unsupported(path, n)
+        else
+          root, out = expand(n, path, ["top"])
+          unsupported(path, n) if root.nil?
+          with_expansion(out) { eval_top(root, "#{where(path, n)}: plugin output") }
         end
       end
     end
@@ -357,7 +407,11 @@ module Munagi
         type = "bigint" if type == "primary_key"
       end
 
-      sql = @d.column_types.include?(type) ? to_sql(type_spec(type, tspec), path, n) : @d.canonical(type)
+      sql = if @d.column_types.include?(type)
+              to_sql(type_spec(type, tspec), path, n)
+            else
+              plugin_type(type) || @d.canonical(type)
+            end
       col = Column.new(opts.str("primary_key") || "id", sql)
       col.null = false
       if serial
@@ -419,12 +473,19 @@ module Munagi
           add_column_to(table, col, path, n)
           column_index(table, col, opts, path, n)
         else
-          unsupported(path, n) unless @d.column_types.include?(n.text)
+          sql = @d.column_types.include?(n.text) ? nil : plugin_type(n.text)
+          if !@d.column_types.include?(n.text) && sql.nil?
+            root, out = expand(n, path, ["table", table.name], n.recv.text)
+            unsupported(path, n) if root.nil?
+            with_expansion(out) { eval_table_body(table, root, "#{where(path, n)}: plugin output") }
+            next
+          end
           raise Error, "#{where(path, n)}: column name is missing" if args.empty?
 
           opts.warn_unknown(COLUMN_OPTIONS)
           args.each do |a|
-            col = build_column(arg_str(path, n, a, "column name"), n.text, opts, path, n)
+            name = arg_str(path, n, a, "column name")
+            col = sql.nil? ? build_column(name, n.text, opts, path, n) : build_raw_column(name, sql, opts, path, n)
             add_column_to(table, col, path, n)
             column_index(table, col, opts, path, n)
           end
@@ -598,7 +659,10 @@ module Munagi
     def to_sql(spec, path, n)
       @d.to_sql(spec)
     rescue Error => e
-      raise Error, "#{where(path, n)}: #{e.message}"
+      sql = plugin_type(spec.type)
+      raise Error, "#{where(path, n)}: #{e.message}" if sql.nil?
+
+      sql
     end
 
     def build_raw_column(name, sql, opts, path, n)
