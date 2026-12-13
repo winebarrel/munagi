@@ -27,13 +27,13 @@ last_line() {
   "$@" | tail -n 1
 }
 
-# mysql2://user:pass@host:port/db -> mysql client arguments
+# mysql2://user:pass@host:port/db -> mysql client arguments in MYSQL_ARGS
 mysql_args() {
   local rest=${1#*://}
   local cred=${rest%%@*}
   local hostport=${rest#*@}
   hostport=${hostport%%/*}
-  echo "-u${cred%%:*} -p${cred#*:} -h${hostport%%:*} -P${hostport#*:}"
+  MYSQL_ARGS=("-u${cred%%:*}" "-p${cred#*:}" "-h${hostport%%:*}" "-P${hostport#*:}")
 }
 
 reset_db() {
@@ -41,7 +41,8 @@ reset_db() {
   if [ "$ADAPTER" = postgresql ]; then
     psql -q "${URL%/*}/postgres" -c "DROP DATABASE IF EXISTS \"$db\"" -c "CREATE DATABASE \"$db\"" 2>/dev/null
   else
-    mysql $(mysql_args "$URL") -e "DROP DATABASE IF EXISTS \`$db\`; CREATE DATABASE \`$db\`" 2>/dev/null
+    mysql_args "$URL"
+    mysql "${MYSQL_ARGS[@]}" -e "DROP DATABASE IF EXISTS \`$db\`; CREATE DATABASE \`$db\`" 2>/dev/null
   fi
 }
 
@@ -49,7 +50,8 @@ load_sql() {
   if [ "$ADAPTER" = postgresql ]; then
     psql -q "$URL" -f "$1" >/dev/null 2>&1
   else
-    mysql $(mysql_args "$URL") "${URL##*/}" <"$1" 2>/dev/null
+    mysql_args "$URL"
+    mysql "${MYSQL_ARGS[@]}" "${URL##*/}" <"$1" 2>/dev/null
   fi
 }
 

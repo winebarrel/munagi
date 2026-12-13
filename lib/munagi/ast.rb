@@ -52,7 +52,7 @@ module Munagi
 
       case tag
       when "C"
-        f = rest.split(" ")
+        f = rest.split
         @line = f[1].to_i
         node = Node.new("call", f[0], @line, [])
         node.recv = read if f[2] == "1"
@@ -83,7 +83,7 @@ module Munagi
         f = rest.split(" ", 2)
         raise Error, "line #{f[0]}: syntax error: #{f[1]}"
       else
-        f = rest.split(" ")
+        f = rest.split
         Node.new("error", f[0] || "unknown", (f[1] || "0").to_i, [])
       end
     end

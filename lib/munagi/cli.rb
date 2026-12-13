@@ -1,10 +1,10 @@
 module Munagi
   def self.warn(msg)
-    $stderr.puts "[WARN] #{msg}"
+    $stderr.puts "[WARN] #{msg}" # rubocop:disable Style/StderrPuts -- Kernel#warn would call this method
   end
 
   class CLI
-    USAGE = <<~TEXT
+    USAGE = <<~TEXT.freeze
       Usage: munagi <command> [options]
 
       Commands:
@@ -46,12 +46,12 @@ module Munagi
         puts USAGE
         0
       else
-        $stderr.puts "[ERROR] unknown command: #{command}"
-        $stderr.puts USAGE
+        warn "[ERROR] unknown command: #{command}"
+        warn USAGE
         1
       end
     rescue Error, OptionParser::ParseError => e
-      $stderr.puts "[ERROR] #{e.message}"
+      warn "[ERROR] #{e.message}"
       1
     end
 
@@ -59,7 +59,7 @@ module Munagi
 
     def parse_options
       OptionParser.new do |o|
-        o.banner = "Usage: munagi #{'<command>'} [options]"
+        o.banner = "Usage: munagi <command> [options]"
         o.on("-c", "--config CONF_OR_FILE", "database.yml, YAML string or postgres:// URL") { |v| @config = v }
         o.on("-E", "--env ENVIRONMENT", "environment in the config (default: development)") { |v| @env = v }
         o.on("-f", "--file SCHEMAFILE", "Schemafile to apply (default: Schemafile)") { |v| @file = v }
@@ -103,7 +103,7 @@ module Munagi
       to = load_dsl(dialect, @file)
       from = load_db(sp)
       sqls = Diff.statements(dialect, from, to, @drop_table)
-      puts "Apply `#{@file}`#{@dry_run ? ' (dry-run)' : ''}"
+      puts "Apply `#{@file}`#{" (dry-run)" if @dry_run}"
       puts "No change" if sqls.empty?
       if @dry_run
         sqls.each { |sql| puts "#{sql};" }

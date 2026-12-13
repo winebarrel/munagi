@@ -28,7 +28,7 @@ module Munagi
       if t.primary_key.empty?
         head << "id: false"
       elsif t.primary_key.length > 1
-        head << "primary_key: [" + t.primary_key.map { |c| c.inspect }.join(", ") + "]"
+        head << ("primary_key: [" + t.primary_key.map(&:inspect).join(", ") + "]")
       else
         pk_col = t.column(t.primary_key[0])
         head.concat(primary_key_options(pk_col)) unless pk_col.nil?
@@ -41,9 +41,9 @@ module Munagi
       t.columns.each do |c|
         next if !pk_col.nil? && c.name == pk_col.name
 
-        lines << "  " + dump_column(c, t)
+        lines << ("  " + dump_column(c, t))
       end
-      t.indexes.sort_by { |i| i.name }.each { |i| lines << "  " + dump_index(i) }
+      t.indexes.sort_by(&:name).each { |i| lines << ("  " + dump_index(i)) }
       lines << "end"
       lines.join("\n")
     end
@@ -64,13 +64,13 @@ module Munagi
               elsif plain
                 "id: :#{dt.type}"
               else
-                "id: { type: :#{dt.type}, #{(dt.opts + dt.suffix).join(', ')} }"
+                "id: { type: :#{dt.type}, #{(dt.opts + dt.suffix).join(", ")} }"
               end
       return opts if c.serial?
 
       d = c.default
       if d.nil?
-        opts << "default: nil" if dt.type == "integer" || dt.type == "bigint"
+        opts << "default: nil" if %w[integer bigint].include?(dt.type)
       elsif !(d.kind == "expr" && d.text == @d.pk_default(dt.type))
         opts << "default: #{d.to_ruby}"
       end
@@ -97,34 +97,40 @@ module Munagi
       opts << "array: true" if c.array
 
       line = type == "column" ? "t.column #{c.name.inspect}, #{(dt.raw || c.sql_type).inspect}" : "t.#{type} #{c.name.inspect}"
-      opts.empty? ? line : "#{line}, #{opts.join(', ')}"
+      opts.empty? ? line : "#{line}, #{opts.join(", ")}"
     end
 
     def dump_index(i)
-      cols = i.expression.nil? ? "[" + i.columns.map { |c| c.inspect }.join(", ") + "]" : i.expression.inspect
+      cols = i.expression.nil? ? "[" + i.columns.map(&:inspect).join(", ") + "]" : i.expression.inspect
       opts = ["name: #{i.name.inspect}"]
       opts << "unique: true" if i.unique
-      unless i.orders.empty?
-        opts << "order: { " + i.orders.keys.map { |k| "#{Util.symbol_key(k)}: :#{i.orders[k]}" }.join(", ") + " }"
-      end
+      opts << ("order: { " + i.orders.keys.map { |k| "#{Util.symbol_key(k)}: :#{i.orders[k]}" }.join(", ") + " }") unless i.orders.empty?
       opts << "where: #{i.where.inspect}" unless i.where.nil?
       opts.concat(@d.index_options(i))
-      "t.index #{cols}, #{opts.join(', ')}"
+      "t.index #{cols}, #{opts.join(", ")}"
     end
 
     def dump_foreign_key(fk)
       line = "add_foreign_key #{fk.from_table.inspect}, #{fk.to_table.inspect}"
       opts = []
       if fk.columns != ["#{Util.singularize(fk.to_table)}_id"]
-        opts << (fk.columns.length == 1 ? "column: #{fk.columns[0].inspect}" : "column: [" + fk.columns.map { |c| c.inspect }.join(", ") + "]")
+        opts << (if fk.columns.length == 1
+                   "column: #{fk.columns[0].inspect}"
+                 else
+                   "column: [" + fk.columns.map(&:inspect).join(", ") + "]"
+                 end)
       end
       if fk.primary_key != ["id"]
-        opts << (fk.primary_key.length == 1 ? "primary_key: #{fk.primary_key[0].inspect}" : "primary_key: [" + fk.primary_key.map { |c| c.inspect }.join(", ") + "]")
+        opts << (if fk.primary_key.length == 1
+                   "primary_key: #{fk.primary_key[0].inspect}"
+                 else
+                   "primary_key: [" + fk.primary_key.map(&:inspect).join(", ") + "]"
+                 end)
       end
       opts << "name: #{fk.name.inspect}" unless fk.name == Util.default_fk_name(fk.from_table, fk.columns.join("_"))
       opts << "on_update: :#{fk.on_update}" unless fk.on_update.nil?
       opts << "on_delete: :#{fk.on_delete}" unless fk.on_delete.nil?
-      opts.empty? ? line : "#{line}, #{opts.join(', ')}"
+      opts.empty? ? line : "#{line}, #{opts.join(", ")}"
     end
   end
 end

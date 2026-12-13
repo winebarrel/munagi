@@ -21,9 +21,10 @@ module Munagi
       "timestamptz" => "timestamp with time zone",
       "time" => "time without time zone",
       "timetz" => "time with time zone",
-      "varbit" => "bit varying",
+      "varbit" => "bit varying"
     }.freeze
 
+    ACTIONS = { "CASCADE" => "cascade", "SET NULL" => "nullify", "RESTRICT" => "restrict" }.freeze
     TYPES = (COMMON_TYPES + %w[timestamptz bit bit_varying serial bigserial] + SAME_NAME).uniq.freeze
 
     def name
@@ -66,7 +67,7 @@ module Munagi
       when "float"
         limit && limit <= 24 ? "real" : "double precision"
       when "decimal", "numeric"
-        return "numeric" if precision.nil? || precision < 0
+        return "numeric" if precision.nil? || precision.negative?
 
         "numeric(#{precision},#{spec.scale || 0})"
       when "datetime", "timestamp"
@@ -89,8 +90,12 @@ module Munagi
     end
 
     def temporal(base, zone, precision, default)
-      p = precision.nil? ? -1 : (precision < 0 ? default : precision)
-      p < 0 ? "#{base} #{zone} time zone" : "#{base}(#{p}) #{zone} time zone"
+      p = if precision.nil?
+            -1
+          else
+            (precision.negative? ? default : precision)
+          end
+      p.negative? ? "#{base} #{zone} time zone" : "#{base}(#{p}) #{zone} time zone"
     end
 
     def canonical(sql)
@@ -111,7 +116,7 @@ module Munagi
 
     def numeric?(sql)
       s = canonical(sql)
-      %w[smallint integer bigint real double\ precision].include?(s) || s.start_with?("numeric")
+      ["smallint", "integer", "bigint", "real", "double precision"].include?(s) || s.start_with?("numeric")
     end
 
     def from_sql(sql)
@@ -129,6 +134,7 @@ module Munagi
       if (m = s.match(/\Acharacter varying\((\d+)\)\z/))
         return DumpType.new("string", ["limit: #{m[1]}"])
       end
+
       if (m = s.match(/\Anumeric\((\d+),(\d+)\)\z/))
         opts = ["precision: #{m[1]}"]
         opts << "scale: #{m[2]}" if m[2] != "0"
@@ -140,6 +146,7 @@ module Munagi
       if (m = s.match(/\Abit varying\((\d+)\)\z/))
         return DumpType.new("bit_varying", ["limit: #{m[1]}"])
       end
+
       if (m = s.match(/\A(timestamp|time)(\((\d+)\))? (with|without) time zone\z/))
         if m[1] == "time"
           return DumpType.new("time", m[3] ? ["precision: #{m[3]}"] : []) if m[4] == "without"
@@ -192,12 +199,12 @@ module Munagi
     end
 
     def comment_column(table, column, comment)
-      "COMMENT ON COLUMN #{quote(table)}.#{quote(column)} IS #{comment.nil? ? 'NULL' : literal(comment)}"
+      "COMMENT ON COLUMN #{quote(table)}.#{quote(column)} IS #{comment.nil? ? "NULL" : literal(comment)}"
     end
 
     def create_table(t)
       defs = t.columns.map { |c| "  " + column_def(c) }
-      defs << "  PRIMARY KEY (" + t.primary_key.map { |c| quote(c) }.join(", ") + ")" unless t.primary_key.empty?
+      defs << ("  PRIMARY KEY (" + t.primary_key.map { |c| quote(c) }.join(", ") + ")") unless t.primary_key.empty?
       sqls = ["CREATE TABLE #{quote(t.name)} (\n" + defs.join(",\n") + "\n)"]
       sqls << "COMMENT ON TABLE #{quote(t.name)} IS #{literal(t.comment)}" unless t.comment.nil?
       t.columns.each do |c|
@@ -230,7 +237,7 @@ module Munagi
       end
 
       if current.null != desired.null
-        sqls << "ALTER TABLE #{table} ALTER COLUMN #{col} #{desired.null ? 'DROP' : 'SET'} NOT NULL"
+        sqls << "ALTER TABLE #{table} ALTER COLUMN #{col} #{desired.null ? "DROP" : "SET"} NOT NULL"
       end
       sqls << comment_column(t.name, desired.name, desired.comment) if current.comment != desired.comment
       sqls
@@ -242,7 +249,7 @@ module Munagi
              else
                i.expression
              end
-      s = "CREATE #{i.unique ? 'UNIQUE ' : ''}INDEX #{quote(i.name)} ON #{quote(i.table)} USING #{i.access_method} (#{cols})"
+      s = "CREATE #{"UNIQUE " if i.unique}INDEX #{quote(i.name)} ON #{quote(i.table)} USING #{i.access_method} (#{cols})"
       s += " WHERE #{i.where}" unless i.where.nil?
       [s]
     end
@@ -252,7 +259,7 @@ module Munagi
     end
 
     def table_comment(t)
-      ["COMMENT ON TABLE #{quote(t.name)} IS #{t.comment.nil? ? 'NULL' : literal(t.comment)}"]
+      ["COMMENT ON TABLE #{quote(t.name)} IS #{t.comment.nil? ? "NULL" : literal(t.comment)}"]
     end
 
     def drop_foreign_key(fk)
@@ -320,10 +327,10 @@ module Munagi
         col.array = is_array
         col.null = r.str("attnotnull") != "t"
         col.comment = r["comment"]
-        col.default = if r.str("attidentity") != ""
-                        Value.new("serial", "")
-                      else
+        col.default = if r.str("attidentity") == ""
                         parse_default(r["default"], is_array)
+                      else
+                        Value.new("serial", "")
                       end
         t.columns << col
       end
@@ -333,7 +340,7 @@ module Munagi
       return nil if d.nil?
       return Value.new("serial", "") if d.match?(/\Anextval\('.*'::regclass\)\z/)
       return nil if d.start_with?("NULL::")
-      return Value.new("bool", d) if d == "true" || d == "false"
+      return Value.new("bool", d) if %w[true false].include?(d)
 
       if (m = d.match(/\A\(?(-?\d+)\)?\z/))
         return Value.new("int", m[1])
@@ -341,6 +348,7 @@ module Munagi
       if (m = d.match(/\A\(?(-?\d+\.\d+)\)?\z/))
         return Value.new("float", m[1])
       end
+
       if (m = d.match(/\A'((?:[^']|'')*)'(::[a-z][\w ".\[\]()]*)?\z/m))
         s = m[1].gsub("''", "'")
         if is_array
@@ -419,7 +427,7 @@ module Munagi
 
         idx = parse_index(r.str("name"), t.name, r.str("def"))
         if idx.nil?
-          Munagi.warn("cannot parse index `#{r.str('name')}` of `#{t.name}`: #{r.str('def')}")
+          Munagi.warn("cannot parse index `#{r.str("name")}` of `#{t.name}`: #{r.str("def")}")
         else
           t.indexes << idx
         end
@@ -433,7 +441,7 @@ module Munagi
       rest = defn[m[0].length..]
       depth = 1
       i = 0
-      while i < rest.length && depth > 0
+      while i < rest.length && depth.positive?
         depth += 1 if rest[i] == "("
         depth -= 1 if rest[i] == ")"
         i += 1
@@ -472,8 +480,6 @@ module Munagi
       idx
     end
 
-    ACTIONS = { "CASCADE" => "cascade", "SET NULL" => "nullify", "RESTRICT" => "restrict" }.freeze
-
     def load_foreign_keys(db, schema)
       db.query(<<~SQL).each do |r|
         SELECT con.conname, c.relname, pg_get_constraintdef(con.oid) AS def
@@ -485,7 +491,7 @@ module Munagi
         defn = r.str("def")
         m = defn.match(/\AFOREIGN KEY \((.+?)\) REFERENCES (.+?)\((.+?)\)(.*)\z/)
         if m.nil?
-          Munagi.warn("cannot parse foreign key `#{r.str('conname')}`: #{defn}")
+          Munagi.warn("cannot parse foreign key `#{r.str("conname")}`: #{defn}")
           next
         end
         to = Util.unquote_ident(m[2].sub(/\A(public|"public")\./, ""))

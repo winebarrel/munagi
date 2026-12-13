@@ -33,10 +33,10 @@ module Munagi
           depth += 1
         elsif c == ")"
           depth -= 1
-          return false if depth < 0
+          return false if depth.negative?
         end
       end
-      depth == 0
+      depth.zero?
     end
 
     # Split on commas outside parentheses and quotes.
@@ -49,7 +49,7 @@ module Munagi
         if quote != ""
           quote = "" if c == quote
           cur << c
-        elsif c == "'" || c == "\""
+        elsif ["'", "\""].include?(c)
           quote = c
           cur << c
         elsif c == "("
@@ -58,7 +58,7 @@ module Munagi
         elsif c == ")"
           depth -= 1
           cur << c
-        elsif c == "," && depth == 0
+        elsif c == "," && depth.zero?
           parts << cur.strip
           cur = +""
         else
@@ -70,7 +70,7 @@ module Munagi
     end
 
     def self.target?(name, only, ignore)
-      return false if name == "schema_migrations" || name == "ar_internal_metadata"
+      return false if %w[schema_migrations ar_internal_metadata].include?(name)
       return false if !only.empty? && !only.include?(name)
 
       ignore.none? { |re| Regexp.new(re).match?(name) }

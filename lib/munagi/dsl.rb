@@ -24,6 +24,10 @@ module Munagi
       @nodes.keys
     end
 
+    def each_key(&)
+      @nodes.each_key(&)
+    end
+
     def node(key)
       @nodes[key]
     end
@@ -74,7 +78,7 @@ module Munagi
     end
 
     def warn_unknown(allowed)
-      @nodes.keys.each do |k|
+      @nodes.each_key do |k|
         Munagi.warn("#{@where}: option `#{k}` is not supported and ignored") unless allowed.include?(k)
       end
     end
@@ -251,10 +255,10 @@ module Munagi
       end
 
       serial = false
-      if type == "serial" || type == "bigserial"
+      if %w[serial bigserial].include?(type)
         serial = true
         type = type == "serial" ? "integer" : "bigint"
-      elsif (type == "integer" || type == "bigint" || type == "primary_key") && !opts.has?("default")
+      elsif %w[integer bigint primary_key].include?(type) && !opts.has?("default")
         serial = true
         type = "bigint" if type == "primary_key"
       end
@@ -338,7 +342,7 @@ module Munagi
 
     def build_column(name, type, opts, path, n)
       serial = false
-      if type == "serial" || type == "bigserial"
+      if %w[serial bigserial].include?(type)
         serial = true
         type = type == "serial" ? "integer" : "bigint"
       end
@@ -426,7 +430,11 @@ module Munagi
 
       if !opts.has?("index") || opts.truthy?("index")
         cols = opts.bool("polymorphic", false) ? ["#{name}_type", col.name] : [col.name]
-        iopts = opts.has?("index") && opts.node("index").kind == "hash" ? Opts.new(where(path, n), opts.node("index")) : Opts.new(where(path, n), nil)
+        iopts = if opts.has?("index") && opts.node("index").kind == "hash"
+                  Opts.new(where(path, n), opts.node("index"))
+                else
+                  Opts.new(where(path, n), nil)
+                end
         arr = Node.new("array", "", n.line, cols.map { |c| Node.new("str", c, n.line, []) })
         add_index_to(table, build_index(table.name, arr, iopts, path, n))
       end
@@ -467,7 +475,7 @@ module Munagi
       if name.nil?
         raise Error, "#{where(path, n)}: an expression index needs `name`" unless expression.nil?
 
-        name = "index_#{table}_on_#{columns.join('_and_')}"
+        name = "index_#{table}_on_#{columns.join("_and_")}"
       end
 
       idx = Index.new(name, table)
@@ -484,7 +492,7 @@ module Munagi
           columns.each { |c| idx.lengths[c] = len.text.to_i }
         elsif len.kind == "hash"
           lo = Opts.new(where(path, n), len)
-          lo.keys.each { |k| idx.lengths[k] = lo.int(k) || 0 }
+          lo.each_key { |k| idx.lengths[k] = lo.int(k) || 0 }
         else
           raise Error, "#{where(path, n)}: `length` must be an integer or a hash"
         end
@@ -496,7 +504,7 @@ module Munagi
           columns.each { |c| idx.orders[c] = order.text.downcase } if order.text.downcase == "desc"
         elsif order.kind == "hash"
           oo = Opts.new(where(path, n), order)
-          oo.keys.each do |k|
+          oo.each_key do |k|
             v = (oo.str(k) || "").downcase
             idx.orders[k] = v if v == "desc"
           end
