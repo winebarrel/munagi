@@ -102,10 +102,17 @@ jobs:
           path: spinel
           key: spinel-${{ runner.os }}-${{ env.SPINEL_VERSION }}
 
+      - uses: actions/checkout@v7
+        if: steps.cache-spinel.outputs.cache-hit != 'true'
+        with:
+          repository: matz/spinel
+          ref: ${{ env.SPINEL_VERSION }}
+          path: spinel
+          persist-credentials: false
+
       - name: Build Spinel
         if: steps.cache-spinel.outputs.cache-hit != 'true'
         run: |
-          git clone --depth 1 --branch "$SPINEL_VERSION" https://github.com/matz/spinel.git spinel
           make -C spinel deps
           make -C spinel -j"$(nproc)"
 

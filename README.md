@@ -9,6 +9,16 @@ The Schemafile uses the Rails schema DSL. munagi reads it with prism and evaluat
 
 ![demo](https://github.com/user-attachments/assets/47adb6c6-d3c5-4119-adc1-d2655e4db6ae)
 
+## Install
+
+Download the archive for your platform from [Releases](https://github.com/winebarrel/munagi/releases). There are builds for Linux on amd64 and arm64 (glibc 2.34 or later) and for macOS on arm64 (13 or later).
+
+The archives, `checksums.txt` and the binary in each archive have GitHub attestations, which `gh` checks:
+
+```sh
+gh attestation verify munagi_0.1.0_linux_amd64.tar.gz -R winebarrel/munagi
+```
+
 ## Usage
 
 ```sh
@@ -157,3 +167,7 @@ Each test case is a YAML file in `test/cases`: `cli` runs without a database, `p
 `make test-oss` applies the `db/schema.rb` of open source Rails applications, which it downloads on every run, and checks that a second apply and the export find no change. Each application is a YAML file in `test/oss` that names the repository, the commit and the adapter; to add one, add a file. A schema that munagi cannot apply yet has `pending` with the reason: its failure is not counted, and once it passes the test fails until `pending` is removed. `test/oss.rb` describes the keys.
 
 `make coverage` runs the same tests with a binary built with `--coverage` and writes .gcov files for munagi's sources to `build/cov/gcov`, and the same counts in Codecov's JSON format to `build/cov/codecov.json`, which CI uploads. Spinel's `#line` directives map the counts to the Ruby lines; the counts are approximate, since one line of Ruby may become one C expression with several branches.
+
+## Release
+
+Set the version in `lib/munagi/version.rb`, merge it, and push the tag `vX.Y.Z`. The Release workflow builds the binaries, makes the archives and `checksums.txt`, attests them and creates the GitHub release. The Linux binaries are built on Debian 12, so that they need only glibc 2.34.
