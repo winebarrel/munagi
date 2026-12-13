@@ -15,6 +15,7 @@ module Munagi
     end
 
     def statements
+      renames
       (@to.extensions - @from.extensions).each { |e| @sqls.concat(@d.create_extension(e)) }
 
       @to.enums.keys.sort.each do |name|
@@ -62,6 +63,44 @@ module Munagi
     end
 
     private
+
+    # renamed_from: rename what the database has under the old name, then
+    # compare as if it had always had the new one. Nothing happens when the
+    # new name is there already, which is the state after the rename.
+    def renames
+      @to.table_names.each do |name|
+        rename_table(name, @to.tables[name].renamed_from)
+        rename_columns(name)
+      end
+    end
+
+    def rename_table(name, old)
+      return if old.nil? || !@from.tables.key?(old)
+
+      if @from.tables.key?(name)
+        Munagi.warn("`#{name}` is renamed from `#{old}`, but both tables exist; the rename is skipped")
+        return
+      end
+      @sqls.concat(@d.rename_table(old, name))
+      @from.rename_table(old, name)
+    end
+
+    def rename_columns(name)
+      cur = @from.tables[name]
+      return if cur.nil?
+
+      @to.tables[name].columns.each do |c|
+        old = c.renamed_from
+        next if old.nil? || cur.column(old).nil?
+
+        unless cur.column(c.name).nil?
+          Munagi.warn("`#{name}.#{c.name}` is renamed from `#{old}`, but both columns exist; the rename is skipped")
+          next
+        end
+        @sqls.concat(@d.rename_column(name, old, c.name))
+        @from.rename_column(name, old, c.name)
+      end
+    end
 
     # PostgreSQL can add enum values anywhere but cannot remove or reorder
     # them, so only additions are made.

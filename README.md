@@ -68,6 +68,7 @@ Supported:
 - column options `limit`, `precision`, `scale`, `null`, `default` (including lambdas), `comment` and `index`
 - `t.references`, `t.timestamps`, `t.index` and `add_index` with `name`, `unique`, `where` and `order`
 - `add_foreign_key`, `execute` without a condition block, `require`
+- `renamed_from` on `create_table` and on columns, as in Ridgepole. The table or column is renamed when the database has the old name and not the new one. Indexes keep their names, so give them explicit names that do not depend on the table name.
 - `t.check_constraint` and `add_check_constraint` with `name` and `validate`. The database rewrites the expression when it stores it, so write it as `export` prints it, or the constraint is recreated on every apply. On MySQL `validate: false` is ignored.
 
 PostgreSQL:
@@ -82,7 +83,7 @@ MySQL (8.0 or later):
 - index options `length` and `type: :fulltext` or `:spatial`
 - an index MySQL creates for a foreign key need not be declared
 
-Not supported yet: views, partitions, table renames (`renamed_from`) and primary key changes.
+Not supported yet: views, partitions and primary key changes.
 
 Differences from Ridgepole:
 

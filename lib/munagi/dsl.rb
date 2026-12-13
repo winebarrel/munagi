@@ -85,7 +85,7 @@ module Munagi
   end
 
   class DSL
-    COLUMN_OPTIONS = %w[limit precision scale null default array comment index unsigned size collation].freeze
+    COLUMN_OPTIONS = %w[limit precision scale null default array comment index unsigned size collation renamed_from].freeze
 
     def initialize(dialect)
       @d = dialect
@@ -245,8 +245,10 @@ module Munagi
       raise Error, "#{where(path, n)}: table `#{name}` is already defined" if @schema.tables.key?(name)
 
       opts = Opts.new(where(path, n), opts_node)
-      opts.warn_unknown(%w[id primary_key force comment default options if_not_exists limit charset collation unsigned])
+      opts.warn_unknown(%w[id primary_key force comment default options if_not_exists limit charset collation unsigned
+                           renamed_from])
       table = Table.new(name)
+      table.renamed_from = opts.str("renamed_from")
       table.comment = opts.str("comment")
       table.charset = opts.str("charset")
       table.collation = opts.str("collation")
@@ -452,6 +454,7 @@ module Munagi
       col.null = opts.bool("null", true)
       col.comment = opts.str("comment")
       col.collation = opts.str("collation")
+      col.renamed_from = opts.str("renamed_from")
       col.default = value(opts.node("default"), path, n) if opts.has?("default")
     end
 
