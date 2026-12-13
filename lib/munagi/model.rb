@@ -268,6 +268,7 @@ module Munagi
         i.lengths[new] = i.lengths.delete(old) if i.lengths.key?(old)
         i.opclasses[new] = i.opclasses.delete(old) if i.opclasses.key?(old)
       end
+      t.constraints.each { |c| c.columns = c.columns.map { |x| x == old ? new : x } }
       @foreign_keys.each do |fk|
         fk.columns = fk.columns.map { |c| c == old ? new : c } if fk.from_table == table
         fk.primary_key = fk.primary_key.map { |c| c == old ? new : c } if fk.to_table == table
