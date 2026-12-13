@@ -51,12 +51,20 @@ create_table "users", comment: "users", force: :cascade do |t|
 end
 
 create_table "posts", force: :cascade do |t|
-  t.references "user", null: false, foreign_key: true
+  t.references "user", null: false
   t.string "title"
 end
 
 add_foreign_key "posts", "users", on_delete: :cascade
-execute "CREATE OR REPLACE VIEW ..."
+
+create_view "user_posts", sql_definition: <<-SQL
+  SELECT users.name,
+      posts.title
+     FROM users
+       JOIN posts ON posts.user_id = users.id
+SQL
+
+execute "CREATE OR REPLACE FUNCTION ..."
 require "other.schema"
 ```
 
