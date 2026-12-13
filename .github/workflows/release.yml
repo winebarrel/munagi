@@ -38,7 +38,7 @@ jobs:
     name: build (linux ${{ matrix.arch }})
     needs: version
     runs-on: ${{ matrix.runner }}
-    container: debian:12
+    container: debian:13
     strategy:
       fail-fast: false
       matrix:
