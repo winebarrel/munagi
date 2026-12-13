@@ -255,6 +255,7 @@ module Munagi
         fk.from_table = new if fk.from_table == old
         fk.to_table = new if fk.to_table == old
       end
+      @partitions.each_value { |p| p.parent = new if p.parent == old }
     end
 
     # Rename a column and every reference to it by name.

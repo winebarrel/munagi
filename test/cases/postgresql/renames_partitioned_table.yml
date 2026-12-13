@@ -1,0 +1,15 @@
+desc: "A renamed partitioned table keeps its partitions"
+from: |
+  create_table "logs", id: false, options: "PARTITION BY RANGE (d)", force: :cascade do |t|
+    t.date "d"
+  end
+
+  create_partition "logs_2025", partition_of: "logs", for_values: "FROM ('2025-01-01') TO ('2026-01-01')"
+to: |
+  create_table "events", id: false, renamed_from: "logs", options: "PARTITION BY RANGE (d)", force: :cascade do |t|
+    t.date "d"
+  end
+
+  create_partition "logs_2025", partition_of: "events", for_values: "FROM ('2025-01-01') TO ('2026-01-01')"
+sql: |
+  ALTER TABLE "logs" RENAME TO "events";
