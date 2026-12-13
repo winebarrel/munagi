@@ -1,13 +1,13 @@
 desc: "The default of a serial column is not changed"
 from: |
   create_table "a", force: :cascade do |t|
-    t.serial "n", null: false
+    t.serial "n"
     t.integer "m", default: 1, null: false
   end
 to: |
   create_table "a", force: :cascade do |t|
     t.integer "n", default: 5, null: false
-    t.serial "m", null: false
+    t.serial "m"
   end
 sql: ""
 warn: |

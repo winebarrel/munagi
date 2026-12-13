@@ -85,6 +85,7 @@ MySQL (8.0 or later):
 - table options `charset`, `collation` and `options: "ENGINE=..."`; they are used when a table is created, and a difference is only warned about
 - column options `unsigned`, `size` for text and binary, and `collation`; a column `collation` is compared only when the Schemafile gives it
 - index options `length` and `type: :fulltext` or `:spatial`
+- indexes on expressions, written as one expression (`t.index "lower(name)", name: ...`) or as the key parts `export` prints, which may mix expressions and columns
 - an index MySQL creates for a foreign key need not be declared
 - partitioning in `options: "PARTITION BY ..."`, including the partition list. It is used when a table is created, and a difference is only warned about.
 

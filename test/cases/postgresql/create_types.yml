@@ -27,7 +27,7 @@ to: |
     t.time "tm3", precision: 3
     t.binary "data"
     t.json "j"
-    t.jsonb "jb", default: "{}"
+    t.jsonb "jb", default: -> { "'{}'::jsonb" }
     t.uuid "u", default: -> { "gen_random_uuid()" }
     t.inet "ip"
     t.citext "ci"
@@ -42,7 +42,7 @@ to: |
     t.string "nothing", default: nil
     t.column "fixed", "char(3)"
     t.column "money_col", "MONEY"
-    t.serial "seq", null: false
+    t.serial "seq"
     t.timestamps
   end
 sql: |
@@ -73,7 +73,7 @@ sql: |
     "tm3" time(3) without time zone,
     "data" bytea,
     "j" json,
-    "jb" jsonb DEFAULT '{}',
+    "jb" jsonb DEFAULT '{}'::jsonb,
     "u" uuid DEFAULT gen_random_uuid(),
     "ip" inet,
     "ci" citext,

@@ -1,0 +1,21 @@
+desc: "An index on expressions is written as one expression or as the key parts export prints, which may mix expressions and columns"
+to: |
+  create_table "items", force: :cascade do |t|
+    t.string "name"
+    t.integer "n"
+    t.index "lower(name)", name: "idx_lower"
+    t.index "(`n` + 1), (`n` * 2)", name: "idx_exprs"
+    t.index "(`n` + 1), `id` DESC", name: "idx_mixed"
+    t.index "`name`(10), (`n` * 2) DESC", name: "idx_mixed_length"
+  end
+sql: |
+  CREATE TABLE `items` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    `name` varchar(255) NULL,
+    `n` int NULL,
+    PRIMARY KEY (`id`)
+  );
+  CREATE INDEX `idx_lower` ON `items` ((lower(name)));
+  CREATE INDEX `idx_exprs` ON `items` ((`n` + 1), (`n` * 2));
+  CREATE INDEX `idx_mixed` ON `items` ((`n` + 1), `id` DESC);
+  CREATE INDEX `idx_mixed_length` ON `items` (`name`(10), (`n` * 2) DESC);

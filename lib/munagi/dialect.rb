@@ -244,6 +244,11 @@ module Munagi
       Util.squish_parens(a).downcase == Util.squish_parens(b).downcase
     end
 
+    # `current` from the database, `desired` from the Schemafile.
+    def same_index?(current, desired)
+      current.same?(desired)
+    end
+
     # An index the database keeps for its own reasons, which the Schemafile
     # need not declare.
     def implicit_index?(_index, _schema)

@@ -1,0 +1,41 @@
+desc: "-t and --ignore-tables select tables however many in a row are left out, and schema_migrations and ar_internal_metadata are never managed"
+files:
+  empty.schema: ""
+  Schemafile: |
+    create_table "a", force: :cascade do |t|
+    end
+
+    create_table "b", force: :cascade do |t|
+    end
+
+    create_table "c", force: :cascade do |t|
+    end
+
+    create_table "d", force: :cascade do |t|
+    end
+  rails.schema: |
+    create_table "ar_internal_metadata", id: false, force: :cascade do |t|
+      t.string "key"
+    end
+
+    create_table "schema_migrations", id: false, force: :cascade do |t|
+      t.string "version"
+    end
+steps:
+  - run: diff -c postgres://127.0.0.1:1/none -t d empty.schema Schemafile
+    status: 1
+    stdout: |
+      CREATE TABLE "d" (
+        "id" bigserial NOT NULL,
+        PRIMARY KEY ("id")
+      );
+  - run: diff -c postgres://127.0.0.1:1/none --ignore-tables a,b,c empty.schema Schemafile
+    status: 1
+    stdout: |
+      CREATE TABLE "d" (
+        "id" bigserial NOT NULL,
+        PRIMARY KEY ("id")
+      );
+  - run: diff -c postgres://127.0.0.1:1/none empty.schema rails.schema
+    status: 0
+    stdout: ""

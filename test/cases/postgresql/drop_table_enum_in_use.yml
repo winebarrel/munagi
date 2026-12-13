@@ -1,0 +1,15 @@
+desc: "With --drop-table, an enum missing from the Schemafile is kept while a table of the Schemafile uses it"
+from: |
+  create_enum "mood", ["ok"]
+
+  create_table "people", force: :cascade do |t|
+    t.enum "mood", enum_type: "mood"
+  end
+to: |
+  create_table "people", force: :cascade do |t|
+    t.enum "mood", enum_type: "mood"
+  end
+flags: [--drop-table]
+sql: ""
+warn: |
+  [WARN] enum `mood` is not in the Schemafile, but `people` uses it

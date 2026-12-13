@@ -11,12 +11,12 @@ to: |
     t.check_constraint "char_length(code::text) = 4", name: "chk_code", validate: false
     t.unique_constraint ["code"], name: "uq_code", deferrable: :deferred
     t.unique_constraint "floor", nulls_not_distinct: true
-    t.exclusion_constraint "during WITH &&", using: :gist, name: "ex_during", deferrable: :immediate
+    t.exclusion_constraint "during WITH &&", using: :gist, name: "ex_during", where: "active", deferrable: :immediate
   end
 
   add_check_constraint "rooms", "capacity <> 13", name: "chk_unlucky"
   add_unique_constraint "rooms", ["code", "floor"], name: "uq_code_floor", deferrable: false
-  add_exclusion_constraint "rooms", "during WITH &&", using: :gist, name: "ex_during_all"
+  add_exclusion_constraint "rooms", "during WITH &&", using: :gist, name: "ex_during_all", where: "(capacity > 0) AND (NOT active)"
 sql: |
   CREATE TABLE "rooms" (
     "id" bigserial NOT NULL,
@@ -30,9 +30,9 @@ sql: |
     CONSTRAINT "chk_rails_06255e1e9c" CHECK (capacity < 1000),
     CONSTRAINT "uq_code" UNIQUE ("code") DEFERRABLE INITIALLY DEFERRED,
     CONSTRAINT "uniq_rails_5d44448dda" UNIQUE NULLS NOT DISTINCT ("floor"),
-    CONSTRAINT "ex_during" EXCLUDE USING gist (during WITH &&) DEFERRABLE INITIALLY IMMEDIATE,
+    CONSTRAINT "ex_during" EXCLUDE USING gist (during WITH &&) WHERE (active) DEFERRABLE INITIALLY IMMEDIATE,
     CONSTRAINT "chk_unlucky" CHECK (capacity <> 13),
     CONSTRAINT "uq_code_floor" UNIQUE ("code", "floor"),
-    CONSTRAINT "ex_during_all" EXCLUDE USING gist (during WITH &&)
+    CONSTRAINT "ex_during_all" EXCLUDE USING gist (during WITH &&) WHERE ((capacity > 0) AND (NOT active))
   );
   ALTER TABLE "rooms" ADD CONSTRAINT "chk_code" CHECK (char_length(code::text) = 4) NOT VALID;
