@@ -204,6 +204,7 @@ module Munagi
     def create_table(t)
       defs = t.columns.map { |c| "  " + column_def(c, c.collation) }
       defs << ("  PRIMARY KEY (" + t.primary_key.map { |c| quote(c) }.join(", ") + ")") unless t.primary_key.empty?
+      t.constraints.each { |c| defs << ("  " + constraint_def(c)) }
       opts = []
       opts << "ENGINE=#{t.engine}" unless t.engine.nil?
       opts << "DEFAULT CHARSET=#{t.charset}" unless t.charset.nil?
@@ -318,7 +319,23 @@ module Munagi
       load_columns(db, schema)
       load_indexes(db, schema)
       load_foreign_keys(db, schema)
+      load_check_constraints(db, schema)
       schema
+    end
+
+    # MySQL quotes the columns of a stored expression; a hand-written one
+    # usually does not.
+    def same_expression?(a, b)
+      super(a.delete("`"), b.delete("`"))
+    end
+
+    # MySQL has no NOT VALID: validate: false is accepted and ignored.
+    def change_constraint(_t, current, desired)
+      same_expression?(current.expression, desired.expression) ? [] : nil
+    end
+
+    def drop_constraint(t, c)
+      ["ALTER TABLE #{quote(t.name)} DROP CHECK #{quote(c.name)}"]
     end
 
     private
@@ -411,6 +428,27 @@ module Munagi
         idx.columns << col
         idx.lengths[col] = r.str("sub_part").to_i unless r["sub_part"].nil?
         idx.orders[col] = "desc" if r.str("ord") == "D"
+      end
+    end
+
+    def load_check_constraints(db, schema)
+      db.query(<<~SQL).each do |r|
+        SELECT tc.TABLE_NAME AS tbl, cc.CONSTRAINT_NAME AS name, cc.CHECK_CLAUSE AS expr
+        FROM information_schema.CHECK_CONSTRAINTS cc
+        JOIN information_schema.TABLE_CONSTRAINTS tc
+          ON tc.CONSTRAINT_SCHEMA = cc.CONSTRAINT_SCHEMA AND tc.CONSTRAINT_NAME = cc.CONSTRAINT_NAME
+        WHERE cc.CONSTRAINT_SCHEMA = DATABASE() AND tc.CONSTRAINT_TYPE = 'CHECK'
+        ORDER BY tc.TABLE_NAME, cc.CONSTRAINT_NAME
+      SQL
+        t = schema.tables[r.str("tbl")]
+        next if t.nil?
+
+        expr = r.str("expr").strip
+        expr = expr[1..-2] if expr.start_with?("(") && expr.end_with?(")") && Util.balanced?(expr[1..-2])
+        c = Constraint.new("check", r.str("name"), t.name)
+        # MySQL returns the expression with quotes escaped: \' for '.
+        c.expression = expr.gsub(/\\'/, "'") # rubocop:disable Style/RedundantRegexpArgument -- Spinel reads a string pattern as a regexp
+        t.constraints << c
       end
     end
 

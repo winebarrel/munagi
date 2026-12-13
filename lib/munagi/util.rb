@@ -76,6 +76,11 @@ module Munagi
       ignore.none? { |re| Regexp.new(re).match?(name) }
     end
 
+    # Rails' default names: chk_rails_..., uniq_rails_..., excl_rails_...
+    def self.default_constraint_name(prefix, identifier)
+      "#{prefix}_rails_" + Digest::SHA256.hexdigest(identifier)[0, 10]
+    end
+
     def self.default_fk_name(table, column)
       "fk_rails_" + Digest::SHA256.hexdigest("#{table}_#{column}_fk")[0, 10]
     end

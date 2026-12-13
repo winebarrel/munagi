@@ -44,8 +44,18 @@ module Munagi
         lines << ("  " + dump_column(c, t))
       end
       t.indexes.sort_by(&:name).each { |i| lines << ("  " + dump_index(i)) }
+      checks = t.constraints.select { |c| c.kind == "check" }
+      lines.concat(checks.select(&:validate).map { |c| "  t.check_constraint " + check_parts(t, c).join(", ") }.sort)
       lines << "end"
+      lines.concat(checks.reject(&:validate).map { |c| "add_check_constraint #{t.name.inspect}, " + check_parts(t, c).join(", ") }.sort)
       lines.join("\n")
+    end
+
+    def check_parts(t, c)
+      parts = [c.expression.inspect]
+      parts << "name: #{c.name.inspect}" unless c.name == Util.default_constraint_name("chk", "#{t.name}_#{c.expression}_chk")
+      parts << "validate: false" unless c.validate
+      parts
     end
 
     def primary_key_options(c)

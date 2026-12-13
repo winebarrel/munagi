@@ -91,6 +91,7 @@ module Munagi
       @d = dialect
       @schema = Schema.new
       @pending_indexes = []
+      @pending_constraints = []
       @loading = []
     end
 
@@ -116,6 +117,12 @@ module Munagi
         raise Error, "add_index: table `#{idx.table}` is not defined" if t.nil?
 
         add_index_to(t, idx)
+      end
+      @pending_constraints.each do |c|
+        t = @schema.tables[c.table]
+        raise Error, "add_check_constraint: table `#{c.table}` is not defined" if t.nil?
+
+        add_constraint_to(t, c)
       end
       @schema
     end
@@ -159,6 +166,7 @@ module Munagi
         case n.text
         when "create_table" then create_table(n, path)
         when "add_index" then add_index(n, path)
+        when "add_check_constraint" then add_check_constraint(n, path)
         when "add_foreign_key" then add_foreign_key(n, path)
         when "enable_extension" then enable_extension(n, path)
         when "execute" then execute(n, path)
@@ -284,6 +292,8 @@ module Munagi
         opts = Opts.new(where(path, n), opts_node)
 
         case n.text
+        when "check_constraint"
+          add_constraint_to(table, build_check(table.name, arg_str(path, n, args[0], "expression"), opts))
         when "index"
           idx = build_index(table.name, args[0], opts, path, n)
           add_index_to(table, idx)
@@ -331,6 +341,28 @@ module Munagi
       raise Error, "index `#{idx.name}` of `#{table.name}` is already defined" unless table.index(idx.name).nil?
 
       table.indexes << idx
+    end
+
+    def add_constraint_to(table, con)
+      raise Error, "constraint `#{con.name}` of `#{table.name}` is already defined" unless table.constraint(con.name).nil?
+
+      table.constraints << con
+    end
+
+    def build_check(table, expression, opts)
+      opts.warn_unknown(%w[name validate])
+      name = opts.str("name") || Util.default_constraint_name("chk", "#{table}_#{expression}_chk")
+      con = Constraint.new("check", name, table)
+      con.expression = expression
+      con.validate = opts.bool("validate", true)
+      con
+    end
+
+    def add_check_constraint(n, path)
+      args, opts_node = split_args(n)
+      table = arg_str(path, n, args[0], "table name")
+      expression = arg_str(path, n, args[1], "expression")
+      @pending_constraints << build_check(table, expression, Opts.new(where(path, n), opts_node))
     end
 
     def column_index(table, col, opts, path, n)

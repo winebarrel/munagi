@@ -108,6 +108,8 @@ check "syntax errors are reported" "$(error_of 'create_table "a" do |t\n')" \
   "[ERROR] $TMP/bad.schema: line 2: syntax error: expected the block parameters to end with \`|\`"
 check "duplicate columns are rejected" "$(error_of 'create_table "a" do |t|\n  t.string "x"\n  t.text "x"\nend\n')" \
   "[ERROR] $TMP/bad.schema:3: column \`x\` of \`a\` is already defined"
+check "duplicate constraints are rejected" "$(error_of 'create_table "a" do |t|\n  t.check_constraint "x > 0", name: "c"\n  t.check_constraint "x > 1", name: "c"\nend\n')" \
+  "[ERROR] constraint \`c\` of \`a\` is already defined"
 check "unknown options are warned about" "$(error_of 'create_table "a", foo: 1 do |t|\nend\n')" \
   "[WARN] $TMP/bad.schema:1: option \`foo\` is not supported and ignored"
 
