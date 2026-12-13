@@ -73,7 +73,13 @@ module Munagi
       return false if %w[schema_migrations ar_internal_metadata].include?(name)
       return false if !only.empty? && !only.include?(name)
 
-      ignore.none? { |re| Regexp.new(re).match?(name) }
+      ignore.none? { |re| ignore_regexp(re).match?(name) }
+    end
+
+    def self.ignore_regexp(re)
+      Regexp.new(re)
+    rescue RegexpError => e
+      raise Error, "--ignore-tables: invalid regexp `#{re}`: #{e.message}"
     end
 
     # A statement without surrounding space and trailing semicolons.
