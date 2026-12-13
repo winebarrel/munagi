@@ -110,7 +110,7 @@ module Munagi
       puts "No change" if sqls.empty?
       if @dry_run
         sqls.each { |sql| puts "#{sql};" }
-        to.executes.each { |sql| puts "#{sql.strip};" }
+        to.executes.each { |sql| puts "#{Util.strip_sql(sql)};" }
         return 0
       end
 
@@ -130,7 +130,7 @@ module Munagi
         end
 
         to.executes.each do |sql|
-          puts "#{sql.strip};"
+          puts "#{Util.strip_sql(sql)};"
           db.exec(sql)
         end
       ensure
