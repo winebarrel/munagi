@@ -41,7 +41,8 @@ module Munagi
             when "text"
               sized(limit, size, TEXT_SIZES, "text")
             when "binary", "blob"
-              if type == "binary" && limit && size.nil?
+              # As Rails: a larger binary is a blob of the size that holds it.
+              if type == "binary" && limit && limit <= 0xfff && size.nil?
                 "varbinary(#{limit})"
               else
                 sized(limit, size, BLOB_SIZES, "blob")

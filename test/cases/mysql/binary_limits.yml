@@ -1,0 +1,17 @@
+desc: "A binary with a limit over 4095 is a blob of the size that holds it, as in Rails"
+to: |
+  create_table "files", force: :cascade do |t|
+    t.binary "small", limit: 4095
+    t.binary "blob", limit: 4096
+    t.binary "medium", limit: 16777215
+    t.binary "long", limit: 4294967295
+  end
+sql: |
+  CREATE TABLE `files` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    `small` varbinary(4095) NULL,
+    `blob` blob NULL,
+    `medium` mediumblob NULL,
+    `long` longblob NULL,
+    PRIMARY KEY (`id`)
+  );
