@@ -192,6 +192,11 @@ module Munagi
       raise Error, "enum types are not supported on #{name}; use t.column \"name\", \"enum(...)\""
     end
 
+    # check, unique or exclusion
+    def supports_constraint?(kind)
+      kind == "check"
+    end
+
     # Constraints. The definition goes in CREATE TABLE and ADD CONSTRAINT.
     def constraint_def(c)
       "CONSTRAINT #{quote(c.name)} CHECK (#{c.expression})"

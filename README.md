@@ -75,6 +75,7 @@ Supported:
 PostgreSQL:
 
 - types such as `jsonb`, `uuid`, `inet` and `citext`, the `array` column option, `enable_extension`, and `using` for indexes
+- `t.unique_constraint` and `add_unique_constraint` with `name`, `deferrable` and `nulls_not_distinct`; `t.exclusion_constraint` and `add_exclusion_constraint` with `name`, `using`, `where` and `deferrable`. A changed constraint is dropped and added again.
 - `create_enum` and `t.enum` with `enum_type`. New values are added with `ALTER TYPE ... ADD VALUE`; removing or reordering values is only warned about, since PostgreSQL cannot do it. A value added in the same apply cannot be used yet, for example as a default, because the apply runs in one transaction. With `--drop-table`, an enum no longer in the Schemafile is dropped.
 
 MySQL (8.0 or later):

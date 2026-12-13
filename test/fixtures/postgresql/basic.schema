@@ -38,6 +38,13 @@ end
 create_table "dept_emp", primary_key: ["emp_no", "dept_no"], force: :cascade do |t|
   t.string "dept_no", limit: 4, null: false
   t.integer "emp_no", null: false
+  t.unique_constraint ["emp_no"], name: "uniq_emp"
+end
+
+create_table "reservations", force: :cascade do |t|
+  t.tsrange "during"
+  t.boolean "cancelled", default: false, null: false
+  t.exclusion_constraint "during WITH &&", using: :gist
 end
 
 add_foreign_key "dept_emp", "departments", column: "dept_no", primary_key: "dept_no"

@@ -51,9 +51,30 @@ module Munagi
       t.indexes.sort_by(&:name).each { |i| lines << ("  " + dump_index(i)) }
       checks = t.constraints.select { |c| c.kind == "check" }
       lines.concat(checks.select(&:validate).map { |c| "  t.check_constraint " + check_parts(t, c).join(", ") }.sort)
+      lines.concat(t.constraints.select { |c| c.kind == "exclusion" }.map { |c| "  " + dump_exclusion(t, c) }.sort)
+      lines.concat(t.constraints.select { |c| c.kind == "unique" }.map { |c| "  " + dump_unique(t, c) }.sort)
       lines << "end"
       lines.concat(checks.reject(&:validate).map { |c| "add_check_constraint #{t.name.inspect}, " + check_parts(t, c).join(", ") }.sort)
       lines.join("\n")
+    end
+
+    def dump_exclusion(t, c)
+      parts = [c.expression.inspect]
+      parts << "where: #{c.where.inspect}" unless c.where.nil?
+      parts << "using: :#{c.access_method}" unless c.access_method.nil?
+      parts << "deferrable: :#{c.deferrable}" unless c.deferrable.nil?
+      parts << "name: #{c.name.inspect}" unless c.name == Util.default_constraint_name("excl", "#{t.name}_#{c.expression}_excl")
+      "t.exclusion_constraint " + parts.join(", ")
+    end
+
+    def dump_unique(t, c)
+      parts = ["[" + c.columns.map(&:inspect).join(", ") + "]"]
+      parts << "nulls_not_distinct: true" if c.nulls_not_distinct
+      parts << "deferrable: :#{c.deferrable}" unless c.deferrable.nil?
+      unless c.name == Util.default_constraint_name("uniq", "#{t.name}_#{c.columns.join("_and_")}_unique")
+        parts << "name: #{c.name.inspect}"
+      end
+      "t.unique_constraint " + parts.join(", ")
     end
 
     def check_parts(t, c)
