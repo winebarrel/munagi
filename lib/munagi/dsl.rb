@@ -410,7 +410,7 @@ module Munagi
       if %w[serial bigserial].include?(type)
         serial = true
         type = type == "serial" ? "integer" : "bigint"
-      elsif %w[integer bigint primary_key].include?(type) && !opts.has?("default")
+      elsif %w[integer bigint primary_key].include?(type) && !tspec.has?("default")
         serial = true
         type = "bigint" if type == "primary_key"
       end
@@ -425,8 +425,8 @@ module Munagi
       col.null = false
       if serial
         col.default = Value.new("serial", "")
-      elsif opts.has?("default")
-        col.default = value(opts.node("default"), path, n)
+      elsif tspec.has?("default")
+        col.default = value(tspec.node("default"), path, n)
       elsif !@d.pk_default(type).nil?
         col.default = Value.new("expr", @d.pk_default(type))
       end
