@@ -73,6 +73,7 @@ Supported:
 PostgreSQL:
 
 - types such as `jsonb`, `uuid`, `inet` and `citext`, the `array` column option, `enable_extension`, and `using` for indexes
+- `create_enum` and `t.enum` with `enum_type`. New values are added with `ALTER TYPE ... ADD VALUE`; removing or reordering values is only warned about, since PostgreSQL cannot do it. A value added in the same apply cannot be used yet, for example as a default, because the apply runs in one transaction. With `--drop-table`, an enum no longer in the Schemafile is dropped.
 
 MySQL (8.0 or later):
 
@@ -81,7 +82,7 @@ MySQL (8.0 or later):
 - index options `length` and `type: :fulltext` or `:spatial`
 - an index MySQL creates for a foreign key need not be declared
 
-Not supported yet: views, enums, partitions, table renames (`renamed_from`) and primary key changes.
+Not supported yet: views, partitions, table renames (`renamed_from`) and primary key changes.
 
 Differences from Ridgepole:
 

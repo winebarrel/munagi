@@ -90,7 +90,7 @@ run_tests() {
 # Schemafile errors are reported before connecting, so these need no server.
 error_of() {
   printf '%b' "$1" >"$TMP/bad.schema"
-  "$M" apply -c postgres://127.0.0.1:1/none -f "$TMP/bad.schema" 2>&1 >/dev/null | head -n 1
+  "$M" apply -c "${2:-postgres://127.0.0.1:1/none}" -f "$TMP/bad.schema" 2>&1 >/dev/null | head -n 1
 }
 
 ADAPTER=dsl
@@ -110,6 +110,8 @@ check "duplicate columns are rejected" "$(error_of 'create_table "a" do |t|\n  t
   "[ERROR] $TMP/bad.schema:3: column \`x\` of \`a\` is already defined"
 check "duplicate constraints are rejected" "$(error_of 'create_table "a" do |t|\n  t.check_constraint "x > 0", name: "c"\n  t.check_constraint "x > 1", name: "c"\nend\n')" \
   "[ERROR] constraint \`c\` of \`a\` is already defined"
+check "enums are PostgreSQL only" "$(error_of 'create_enum "mood", ["sad", "ok"]\n' mysql2://127.0.0.1:1/none)" \
+  "[ERROR] $TMP/bad.schema:1: enum types are not supported on mysql; use t.column \"name\", \"enum(...)\""
 check "unknown options are warned about" "$(error_of 'create_table "a", foo: 1 do |t|\nend\n')" \
   "[WARN] $TMP/bad.schema:1: option \`foo\` is not supported and ignored"
 

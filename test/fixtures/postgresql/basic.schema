@@ -1,5 +1,8 @@
 enable_extension "pgcrypto"
 
+create_enum "mood", ["sad", "ok"]
+create_enum "unused_kind", ["x", "y"]
+
 create_table "users", force: :cascade, comment: "ユーザー" do |t|
   t.string "name", limit: 255, null: false
   t.integer "age", default: 0
@@ -11,6 +14,7 @@ create_table "users", force: :cascade, comment: "ユーザー" do |t|
   t.timestamps
   t.index ["name"], name: "idx_name", unique: true
   t.index "lower((name)::text)", name: "idx_lower_name"
+  t.enum "mood", enum_type: "mood", default: "ok"
   t.check_constraint "age >= 0", name: "age_check"
   t.check_constraint "age <= 200"
 end

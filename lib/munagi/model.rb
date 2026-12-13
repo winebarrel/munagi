@@ -40,11 +40,12 @@ module Munagi
   end
 
   class Column
-    attr_accessor :name, :sql_type, :array, :null, :default, :comment, :collation
+    attr_accessor :name, :sql_type, :array, :null, :default, :comment, :collation, :enum_type
 
     def initialize(name, sql_type)
       @name = name
       @sql_type = sql_type
+      @enum_type = nil
       @array = false
       @null = true
       @default = nil
@@ -159,10 +160,11 @@ module Munagi
   end
 
   class Schema
-    attr_accessor :tables, :foreign_keys, :extensions, :executes
+    attr_accessor :tables, :foreign_keys, :extensions, :executes, :enums
 
     def initialize
       @tables = {}
+      @enums = {}
       @foreign_keys = []
       @extensions = []
       @executes = []

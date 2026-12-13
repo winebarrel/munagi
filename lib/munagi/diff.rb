@@ -17,6 +17,15 @@ module Munagi
     def statements
       (@to.extensions - @from.extensions).each { |e| @sqls.concat(@d.create_extension(e)) }
 
+      @to.enums.keys.sort.each do |name|
+        cur = @from.enums[name]
+        if cur.nil?
+          @sqls.concat(@d.create_enum(name, @to.enums[name]))
+        else
+          alter_enum(name, cur, @to.enums[name])
+        end
+      end
+
       dropped = @drop_table ? @from.table_names.reject { |n| @to.tables.key?(n) } : []
 
       @from.foreign_keys.each do |fk|
@@ -40,6 +49,7 @@ module Munagi
       end
 
       dropped.each { |n| @sqls.concat(@d.drop_table(n)) }
+      drop_enums(dropped) if @drop_table
 
       @to.foreign_keys.each do |fk|
         other = find_fk(@from, fk)
@@ -52,6 +62,42 @@ module Munagi
     end
 
     private
+
+    # PostgreSQL can add enum values anywhere but cannot remove or reorder
+    # them, so only additions are made.
+    def alter_enum(name, cur, to)
+      return if cur == to
+
+      kept = to.select { |v| cur.include?(v) }
+      if kept != cur
+        Munagi.warn("enum `#{name}` differs, but munagi only adds values to an enum: #{cur.inspect} -> #{to.inspect}")
+        return
+      end
+
+      to.each_with_index do |v, i|
+        next if cur.include?(v)
+
+        @sqls.concat(if i.positive?
+                       @d.add_enum_value(name, v, "AFTER", to[i - 1])
+                     else
+                       @d.add_enum_value(name, v, "BEFORE", cur.empty? ? nil : cur[0])
+                     end)
+      end
+    end
+
+    # With --drop-table, an enum the Schemafile no longer has is dropped
+    # unless a table that stays still uses it.
+    def drop_enums(dropped)
+      (@from.enums.keys - @to.enums.keys).sort.each do |name|
+        users = @from.tables.values.reject { |t| dropped.include?(t.name) || @to.tables.key?(t.name) }
+        users = users.select { |t| t.columns.any? { |c| c.enum_type == name } }
+        if users.empty?
+          @sqls.concat(@d.drop_enum(name))
+        else
+          Munagi.warn("enum `#{name}` is not in the Schemafile, but `#{users[0].name}` uses it")
+        end
+      end
+    end
 
     def find_fk(schema, fk)
       schema.foreign_keys.find { |f| f.from_table == fk.from_table && f.name == fk.name }

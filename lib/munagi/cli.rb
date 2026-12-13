@@ -158,6 +158,10 @@ module Munagi
       puts "Export Schema"
       lines = schema.extensions.map { |e| "enable_extension #{e.inspect}" }
       lines << "" unless lines.empty?
+      unless schema.enums.empty?
+        lines.concat(dumper.enums(schema))
+        lines << ""
+      end
       schema.table_names.each do |name|
         file = "#{name}.schema"
         body = [dumper.dump_table(schema.tables[name])]
