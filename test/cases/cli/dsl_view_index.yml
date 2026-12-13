@@ -1,0 +1,14 @@
+desc: "Only a materialized view has indexes"
+files:
+  Schemafile: |
+    create_view "v", sql_definition: <<-SQL
+      SELECT 1 AS a
+    SQL
+
+    add_index "v", ["a"], name: "index_v_on_a"
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:5: `v` is a view; only materialized views have indexes

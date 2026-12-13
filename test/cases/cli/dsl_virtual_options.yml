@@ -1,0 +1,21 @@
+desc: "A virtual column needs type and as"
+files:
+  no_type.schema: |
+    create_table "t", force: :cascade do |t|
+      t.virtual "v", as: "1", stored: true
+    end
+  no_as.schema: |
+    create_table "t", force: :cascade do |t|
+      t.virtual "v", type: :integer, stored: true
+    end
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none -f no_type.schema
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] no_type.schema:2: a virtual column needs `type`
+  - run: apply -c postgres://127.0.0.1:1/none -f no_as.schema
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] no_as.schema:2: a virtual column needs `as`
