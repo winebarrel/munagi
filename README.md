@@ -104,4 +104,4 @@ MUNAGI_TEST_MYSQL_URL=mysql2://root:pass@127.0.0.1:3306/munagi_test \
 make test
 ```
 
-`make coverage` runs the same tests with a binary built with `--coverage` and writes .gcov files for munagi's sources to `build/cov/gcov`. Spinel's `#line` directives map the counts to the Ruby lines; the counts are approximate, since one line of Ruby may become one C expression with several branches.
+`make coverage` runs the same tests with a binary built with `--coverage` and writes .gcov files for munagi's sources to `build/cov/gcov`, and the same counts in Codecov's JSON format to `build/cov/codecov.json`, which CI uploads. Spinel's `#line` directives map the counts to the Ruby lines; the counts are approximate, since one line of Ruby may become one C expression with several branches.

@@ -101,6 +101,7 @@ jobs:
 
       - uses: codecov/codecov-action@v7
         with:
-          directory: build/cov/gcov
+          files: build/cov/codecov.json
+          disable_search: true
           plugins: noop
           use_oidc: true
