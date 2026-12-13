@@ -25,5 +25,17 @@
   "automerge": true,
   "vulnerabilityAlerts": {
     "enabled": false
-  }
+  },
+  "packageRules": [
+    {
+      "description": "Keep the release build container pinned to debian:12",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepNames": [
+        "debian"
+      ],
+      "enabled": false
+    }
+  ]
 }
