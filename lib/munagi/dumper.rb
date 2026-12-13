@@ -242,7 +242,7 @@ module Munagi
                    "primary_key: [" + fk.primary_key.map(&:inspect).join(", ") + "]"
                  end)
       end
-      opts << "name: #{fk.name.inspect}" unless fk.name == Util.default_fk_name(fk.from_table, fk.columns.join("_"))
+      opts << "name: #{fk.name.inspect}" unless fk.name == Util.default_fk_name(fk.from_table, fk.columns.join("_and_"))
       opts << "on_update: :#{fk.on_update}" unless fk.on_update.nil?
       opts << "on_delete: :#{fk.on_delete}" unless fk.on_delete.nil?
       opts.empty? ? line : "#{line}, #{opts.join(", ")}"

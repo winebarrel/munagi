@@ -910,7 +910,7 @@ module Munagi
       opts = Opts.new(where(path, n), opts_node)
       opts.warn_unknown(%w[column primary_key name on_delete on_update])
       columns = opts.has?("column") ? opts.strs("column") : ["#{Util.singularize(to)}_id"]
-      fk = ForeignKey.new(opts.str("name") || default_fk_name(from, columns.join("_")), from, to)
+      fk = ForeignKey.new(opts.str("name") || default_fk_name(from, columns.join("_and_")), from, to)
       fk.columns = columns
       fk.primary_key = opts.has?("primary_key") ? opts.strs("primary_key") : ["id"]
       fk.on_delete = action(opts.str("on_delete"), path, n)

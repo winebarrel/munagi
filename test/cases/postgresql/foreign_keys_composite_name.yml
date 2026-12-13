@@ -1,0 +1,26 @@
+desc: "A composite foreign key without a name gets Rails' default name, from the columns joined with _and_"
+to: |
+  create_table "accounts", primary_key: ["tenant_id", "id"], force: :cascade do |t|
+    t.bigint "tenant_id", null: false
+    t.bigint "id", null: false
+  end
+
+  create_table "orders", force: :cascade do |t|
+    t.bigint "tenant_id"
+    t.bigint "account_id"
+  end
+
+  add_foreign_key "orders", "accounts", column: ["tenant_id", "account_id"], primary_key: ["tenant_id", "id"]
+sql: |
+  CREATE TABLE "accounts" (
+    "tenant_id" bigint NOT NULL,
+    "id" bigint NOT NULL,
+    PRIMARY KEY ("tenant_id", "id")
+  );
+  CREATE TABLE "orders" (
+    "id" bigserial NOT NULL,
+    "tenant_id" bigint,
+    "account_id" bigint,
+    PRIMARY KEY ("id")
+  );
+  ALTER TABLE "orders" ADD CONSTRAINT "fk_rails_faca3b123a" FOREIGN KEY ("tenant_id", "account_id") REFERENCES "accounts" ("tenant_id", "id");
