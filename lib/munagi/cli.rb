@@ -80,10 +80,13 @@ module Munagi
       Config.load(@config, @env)
     end
 
-    def load_db(spec)
+    # dsl is the Schemafile it is compared with, whose queries and
+    # expressions are put in the database's layout where they are the same.
+    def load_db(spec, dsl = nil)
       db = DB.new(spec)
       begin
         s = spec.dialect.introspect(db)
+        spec.dialect.normalize(db, s, dsl) unless dsl.nil?
       ensure
         db.close
       end
@@ -103,7 +106,7 @@ module Munagi
       sp = spec
       dialect = sp.dialect
       to = load_dsl(dialect, @file)
-      from = load_db(sp)
+      from = load_db(sp, to)
       dialect.allow_pk_change = @allow_pk_change
       sqls = Diff.statements(dialect, from, to, @drop_table)
       puts "Apply `#{@file}`#{" (dry-run)" if @dry_run}"
@@ -193,8 +196,10 @@ module Munagi
                   raise Error, "two Schemafiles need -c to tell the database type"
                 end
 
-      from = specs[0].nil? ? load_dsl(dialect, @argv[0]) : load_db(specs[0])
-      to = specs[1].nil? ? load_dsl(dialect, @argv[1]) : load_db(specs[1])
+      from = specs[0].nil? ? load_dsl(dialect, @argv[0]) : nil
+      to = specs[1].nil? ? load_dsl(dialect, @argv[1]) : nil
+      from = load_db(specs[0], to) if from.nil?
+      to = load_db(specs[1], from) if to.nil?
       dialect.allow_pk_change = @allow_pk_change
       sqls = Diff.statements(dialect, from, to, @drop_table)
       sqls.each { |sql| puts "#{sql};" }

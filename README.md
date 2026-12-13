@@ -69,13 +69,17 @@ Supported:
 - column options `limit`, `precision`, `scale`, `null`, `default` (including lambdas), `comment` and `index`
 - `t.references`, `t.timestamps`, `t.index` and `add_index` with `name`, `unique`, `where` and `order`
 - `add_foreign_key`, `execute` without a condition block, `require`
-- `create_view "name", sql_definition: <<-SQL ... SQL`, in the form the scenic gem writes, and `materialized: true` on PostgreSQL. The database stores the query in its own layout; spacing and case are ignored, but otherwise write it as `export` prints it. A changed view is dropped and created again, together with the views that use it. With `--drop-table`, views no longer in the Schemafile are dropped. Indexes on materialized views are not managed.
+- `create_view "name", sql_definition: <<-SQL ... SQL`, in the form the scenic gem writes, and `materialized: true` on PostgreSQL. The database stores the query in its own layout; spacing and case are ignored, but otherwise write it as `export` prints it. On PostgreSQL a view that looks changed is created as a temporary view and compared as the database prints it, so the layout of another PostgreSQL version is the same view. A changed view is dropped and created again, together with the views that use it. With `--drop-table`, views no longer in the Schemafile are dropped. Indexes on a materialized view are given with `add_index` after it, as Rails writes them.
 - `renamed_from` on `create_table` and on columns, as in Ridgepole. The table or column is renamed when the database has the old name and not the new one. Indexes keep their names, so give them explicit names that do not depend on the table name.
+- `t.virtual "name", type: :string, as: "<expression>", stored: true` for generated columns. A changed expression drops the column and adds it again, with the indexes on it. The expression is compared as the database prints it: on PostgreSQL as for views, on MySQL write it as `export` prints it.
 - `t.check_constraint` and `add_check_constraint` with `name` and `validate`. The database rewrites the expression when it stores it, so write it as `export` prints it, or the constraint is recreated on every apply. On MySQL `validate: false` is ignored.
 
 PostgreSQL:
 
-- types such as `jsonb`, `uuid`, `inet` and `citext`, the `array` column option, `enable_extension`, and `using` for indexes
+- types such as `jsonb`, `uuid`, `inet` and `citext`, the `array` column option, `enable_extension`, and `using` and `opclass` for indexes
+- `enable_extension` with a schema, such as `"pg_catalog.plpgsql"` as Rails 8.1 writes it; the extension is created in that schema
+- defaults of `json` and `jsonb` columns as Ruby hashes and arrays, such as `default: {}`
+- pgvector's `t.vector`, `t.halfvec` and `t.sparsevec`, with the dimensions in `limit`
 - `t.unique_constraint` and `add_unique_constraint` with `name`, `deferrable` and `nulls_not_distinct`; `t.exclusion_constraint` and `add_exclusion_constraint` with `name`, `using`, `where` and `deferrable`. A changed constraint is dropped and added again.
 - partitioning: `create_table` with `options: "PARTITION BY RANGE (...)"`, and the partitions with `create_partition "name", partition_of: "parent", for_values: "FROM (...) TO (...)"` (or `default: true`, and `options: "PARTITION BY ..."` for a partition that is partitioned itself). New partitions are created; a partition with other bounds is only warned about, and with `--drop-table` partitions no longer in the Schemafile are dropped.
 - `create_enum` and `t.enum` with `enum_type`. New values are added with `ALTER TYPE ... ADD VALUE`; removing or reordering values is only warned about, since PostgreSQL cannot do it. A value added in the same apply cannot be used yet, for example as a default, because the apply runs in one transaction. With `--drop-table`, an enum no longer in the Schemafile is dropped.
@@ -116,5 +120,7 @@ make test
 CI runs the tests against every major version that is not past its end of life: PostgreSQL 15 to 19, and MySQL 8.4, 9.7 and 26.10.
 
 Each test case is a YAML file in `test/cases`: `cli` runs without a database, `postgresql` and `mysql` against the database of each URL. A case gives a Schemafile `to` (and optionally `from`) and the SQL `sql` that turns one into the other, which is checked both by `diff` of the two Schemafiles and against the database, or a list of commands in `steps` with their expected output. `test/run.rb` describes the keys. `./test/run.rb PATTERN...` runs only the cases whose path contains a pattern.
+
+`make test-oss` applies the `db/schema.rb` of open source Rails applications, which it downloads on every run, and checks that a second apply and the export find no change. Each application is a YAML file in `test/oss` that names the repository, the commit and the adapter; to add one, add a file. A schema that munagi cannot apply yet has `pending` with the reason: its failure is not counted, and once it passes the test fails until `pending` is removed. `test/oss.rb` describes the keys.
 
 `make coverage` runs the same tests with a binary built with `--coverage` and writes .gcov files for munagi's sources to `build/cov/gcov`, and the same counts in Codecov's JSON format to `build/cov/codecov.json`, which CI uploads. Spinel's `#line` directives map the counts to the Ruby lines; the counts are approximate, since one line of Ruby may become one C expression with several branches.

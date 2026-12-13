@@ -1,0 +1,49 @@
+desc: "A view in the layout of PostgreSQL before 16, with more parentheses, is the same query: the database prints it again to compare. A real change still recreates the view"
+from: |
+  create_table "users", force: :cascade do |t|
+    t.string "name"
+    t.boolean "active"
+  end
+
+  create_view "active_users", sql_definition: <<-SQL
+    SELECT users.id,
+      users.name::text AS name
+     FROM users
+    WHERE users.active = true
+  SQL
+to: |
+  create_table "users", force: :cascade do |t|
+    t.string "name"
+    t.boolean "active"
+  end
+
+  create_view "active_users", sql_definition: <<-SQL
+      SELECT users.id,
+      (users.name)::text AS name
+     FROM users
+    WHERE (users.active = true);
+  SQL
+database_sql: ""
+files:
+  changed.schema: |
+    create_table "users", force: :cascade do |t|
+      t.string "name"
+      t.boolean "active"
+    end
+
+    create_view "active_users", sql_definition: <<-SQL
+        SELECT users.id,
+        (users.name)::text AS name
+       FROM users
+      WHERE (users.active = false);
+    SQL
+steps:
+  - run: apply -c $URL -f changed.schema --dry-run
+    stdout: |
+      Apply `changed.schema` (dry-run)
+      DROP VIEW "active_users";
+      CREATE VIEW "active_users" AS
+      SELECT users.id,
+          (users.name)::text AS name
+         FROM users
+        WHERE (users.active = false);

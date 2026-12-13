@@ -105,7 +105,16 @@ module Munagi
     end
 
     def same_column?(a, b)
-      same_type?(a, b) && same_default?(a, b) && a.null == b.null && a.comment == b.comment && same_extra?(a, b)
+      same_type?(a, b) && same_default?(a, b) && a.null == b.null && a.comment == b.comment && same_extra?(a, b) &&
+        same_generated?(a, b)
+    end
+
+    # The database rewrites the expression of a generated column, so only
+    # outer parentheses, spacing and case are ignored.
+    def same_generated?(a, b)
+      return a.generated.nil? && b.generated.nil? if a.generated.nil? || b.generated.nil?
+
+      a.stored == b.stored && Util.squish_parens(a.generated).downcase == Util.squish_parens(b.generated).downcase
     end
 
     def value_sql(v)
@@ -212,6 +221,11 @@ module Munagi
       false
     end
 
+    # Put the views and expressions of the Schemafile `dsl` that look
+    # changed from those of the database `current` in the database's layout,
+    # where they are the same.
+    def normalize(_db, _current, _dsl); end
+
     def drop_view(v)
       ["DROP #{"MATERIALIZED " if v.materialized}VIEW #{quote(v.name)}"]
     end
@@ -267,6 +281,11 @@ module Munagi
 
     def index_options(_i)
       []
+    end
+
+    # The opclass option of an index.
+    def supports_opclass?
+      false
     end
 
     # The create_table option for an auto-generated integer key.

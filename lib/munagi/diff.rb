@@ -16,7 +16,11 @@ module Munagi
 
     def statements
       renames
-      (@to.extensions - @from.extensions).each { |e| @sqls.concat(@d.create_extension(e)) }
+      # Rails 8.1 writes an extension outside the current schema with its
+      # schema, as in "pg_catalog.plpgsql". The name alone tells whether it
+      # is installed.
+      installed = @from.extensions.map { |e| e.split(".").last }
+      @to.extensions.each { |e| @sqls.concat(@d.create_extension(e)) unless installed.include?(e.split(".").last) }
 
       @to.enums.keys.sort.each do |name|
         cur = @from.enums[name]
@@ -68,7 +72,13 @@ module Munagi
       end
 
       @to.views.each_key do |n|
-        @sqls.concat(@d.create_view(@to.views[n])) if !@from.views.key?(n) || changed_views.include?(n)
+        v = @to.views[n]
+        if !@from.views.key?(n) || changed_views.include?(n)
+          @sqls.concat(@d.create_view(v))
+          v.indexes.each { |i| @sqls.concat(@d.create_index(i)) }
+        else
+          view_indexes(@from.views[n], v)
+        end
       end
 
       @sqls
@@ -187,6 +197,18 @@ module Munagi
       order.reverse.select { |n| names.include?(n) }
     end
 
+    # The indexes of a materialized view that stays.
+    def view_indexes(cur, v)
+      cur.indexes.each do |i|
+        other = v.index(i.name)
+        @sqls.concat(@d.drop_index(i)) if other.nil? || !@d.same_index?(i, other)
+      end
+      v.indexes.each do |i|
+        other = cur.index(i.name)
+        @sqls.concat(@d.create_index(i)) if other.nil? || !@d.same_index?(other, i)
+      end
+    end
+
     def find_fk(schema, fk)
       schema.foreign_keys.find { |f| f.from_table == fk.from_table && f.name == fk.name }
     end
@@ -198,6 +220,9 @@ module Munagi
       Munagi.warn("primary key of `#{t.name}` differs; use --allow-pk-change to change it") if pk_changed && !change_pk
       pk_cols = pk_changed ? (cur.primary_key + t.primary_key).uniq : []
       pk_sqls = []
+      # A column whose generation changes is dropped and added again, and
+      # so are the indexes on it.
+      regenerated = t.columns.select { |c| !cur.column(c.name).nil? && !@d.same_generated?(cur.column(c.name), c) }.map(&:name)
 
       unless @d.same_partitioning?(cur.partition_by, t.partition_by)
         Munagi.warn("partitioning of `#{t.name}` differs, but munagi does not change partitioning")
@@ -223,7 +248,7 @@ module Munagi
         other = t.index(i.name)
         next if other.nil? && @d.implicit_index?(i, @to)
 
-        @sqls.concat(@d.drop_index(i)) if other.nil? || !@d.same_index?(i, other)
+        @sqls.concat(@d.drop_index(i)) if other.nil? || !@d.same_index?(i, other) || uses_column?(i, regenerated)
       end
 
       t.columns.each do |c|
@@ -233,6 +258,9 @@ module Munagi
         out = in_pk ? pk_sqls : @sqls
         old = cur.column(c.name)
         if old.nil?
+          out.concat(@d.add_column(t, c))
+        elsif regenerated.include?(c.name)
+          out.concat(@d.drop_column(t, old))
           out.concat(@d.add_column(t, c))
         elsif !@d.same_column?(old, c)
           out.concat(@d.alter_column(t, old, c))
@@ -254,12 +282,19 @@ module Munagi
 
       t.indexes.each do |i|
         other = cur.index(i.name)
-        @sqls.concat(@d.create_index(i)) if other.nil? || !@d.same_index?(other, i)
+        @sqls.concat(@d.create_index(i)) if other.nil? || !@d.same_index?(other, i) || uses_column?(i, regenerated)
       end
 
       added.each { |c| @sqls.concat(@d.add_constraint(t, c)) }
 
       @sqls.concat(@d.table_comment(t)) if cur.comment != t.comment
+    end
+
+    def uses_column?(i, names)
+      return false if names.empty?
+      return names.any? { |n| i.expression.match?(/\b#{Regexp.escape(n)}\b/) } unless i.expression.nil?
+
+      i.columns.any? { |c| names.include?(c) }
     end
 
     def same_pk_column?(a, b)

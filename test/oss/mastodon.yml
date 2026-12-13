@@ -1,0 +1,9 @@
+desc: "Decentralized social network"
+repo: mastodon/mastodon
+ref: a86e3ea2f8f4cdaf5c6bb648703fb8b4c7fc8c9d
+adapter: postgresql
+# Mastodon defines timestamp_id() before it loads the schema
+# (lib/mastodon/snowflake.rb). A stub is enough here.
+setup_sql: |
+  CREATE FUNCTION timestamp_id(table_name text) RETURNS bigint
+    LANGUAGE sql AS $$ SELECT (extract(epoch FROM now()) * 1000)::bigint << 16 $$;

@@ -193,6 +193,7 @@ module Munagi
     def column_def(c, collation)
       s = "#{quote(c.name)} #{c.sql_type}"
       s += " COLLATE #{collation}" unless collation.nil?
+      s += " GENERATED ALWAYS AS (#{c.generated}) #{c.stored ? "STORED" : "VIRTUAL"}" unless c.generated.nil?
       s += c.null ? " NULL" : " NOT NULL"
       d = c.default
       s += " DEFAULT #{value_sql(d)}" if !d.nil? && !d.serial?
@@ -419,7 +420,7 @@ module Munagi
       db.query(<<~SQL).each do |r|
         SELECT TABLE_NAME AS tbl, COLUMN_NAME AS name, COLUMN_TYPE AS type, IS_NULLABLE AS nullable,
                COLUMN_DEFAULT AS dflt, EXTRA AS extra, COLUMN_COMMENT AS comment, COLLATION_NAME AS collation,
-               COLUMN_KEY AS ckey
+               COLUMN_KEY AS ckey, GENERATION_EXPRESSION AS gen
         FROM information_schema.COLUMNS
         WHERE TABLE_SCHEMA = DATABASE()
         ORDER BY TABLE_NAME, ORDINAL_POSITION
@@ -431,7 +432,14 @@ module Munagi
         col.null = r.str("nullable") == "YES"
         col.comment = r.str("comment") == "" ? nil : r["comment"]
         col.collation = r["collation"]
-        col.default = parse_default(col.sql_type, r["dflt"], r.str("extra"))
+        extra = r.str("extra").upcase
+        if extra.include?("VIRTUAL GENERATED") || extra.include?("STORED GENERATED")
+          # MySQL writes the quotes of string literals in the expression as \'.
+          col.generated = r.str("gen").gsub("\\'", "'")
+          col.stored = extra.include?("STORED")
+        else
+          col.default = parse_default(col.sql_type, r["dflt"], r.str("extra"))
+        end
         t.columns << col
       end
     end

@@ -59,7 +59,9 @@ module Munagi
     def dump_view(v)
       body = heredoc_escape(v.definition)
       body = body.lines.map { |l| l.strip.empty? ? "\n" : "  #{l.chomp}\n" }.join
-      "create_view #{v.name.inspect}, #{"materialized: true, " if v.materialized}sql_definition: <<-SQL\n#{body}SQL"
+      s = "create_view #{v.name.inspect}, #{"materialized: true, " if v.materialized}sql_definition: <<-SQL\n#{body}SQL"
+      v.indexes.sort_by(&:name).each { |i| s += "\n" + dump_index(i).sub(/\At\.index /, "add_index #{v.name.inspect}, ") }
+      s
     end
 
     def enums(schema)
@@ -173,6 +175,8 @@ module Munagi
       dt = @d.from_sql(c.sql_type)
       type = dt.type
       opts = dt.opts.dup
+      return dump_virtual(c, t, dt, type, opts) unless c.generated.nil?
+
       if c.serial?
         type = case type
                when "integer" then "serial"
@@ -196,6 +200,19 @@ module Munagi
                "t.#{type} #{c.name.inspect}"
              end
       opts.empty? ? line : "#{line}, #{opts.join(", ")}"
+    end
+
+    # As Rails writes it: t.virtual "name", type: :string, as: "...", stored: true
+    def dump_virtual(c, t, dt, type, type_opts)
+      opts = [type == "column" ? "type: #{(dt.raw || c.sql_type).inspect}" : "type: :#{type}"]
+      opts.concat(type_opts)
+      opts << "null: false" unless c.null
+      opts.concat(@d.column_options(c, t))
+      opts << "comment: #{c.comment.inspect}" unless c.comment.nil?
+      opts.concat(dt.suffix)
+      opts << "as: #{c.generated.inspect}"
+      opts << "stored: true" if c.stored
+      "t.virtual #{c.name.inspect}, #{opts.join(", ")}"
     end
 
     def dump_index(i)

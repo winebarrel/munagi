@@ -1,0 +1,4 @@
+desc: "Document signing"
+repo: docusealco/docuseal
+ref: dbed3757ea32785f2e3f7e7dc8d2e49294dfe7b2
+adapter: postgresql

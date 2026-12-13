@@ -1,0 +1,26 @@
+desc: "t.virtual makes a generated column. A changed expression drops the column and adds it again, with the indexes on it"
+from: |
+  create_table "balances", force: :cascade do |t|
+    t.decimal "cash", precision: 19, scale: 4
+    t.decimal "other", precision: 19, scale: 4
+    t.virtual "total", type: :decimal, precision: 19, scale: 4, as: "(cash + other)", stored: true
+    t.index ["total"], name: "index_balances_on_total"
+  end
+to: |
+  create_table "balances", force: :cascade do |t|
+    t.decimal "cash", precision: 19, scale: 4
+    t.decimal "other", precision: 19, scale: 4
+    t.virtual "total", type: :decimal, precision: 19, scale: 4, as: "(cash - other)", stored: true
+    t.virtual "kind", type: :string, null: false, as: "\nCASE\n    WHEN (cash < (0)::numeric) THEN 'debt'::text\n    ELSE 'asset'::text\nEND", stored: true
+    t.index ["total"], name: "index_balances_on_total"
+  end
+sql: |
+  DROP INDEX "index_balances_on_total";
+  ALTER TABLE "balances" DROP COLUMN "total";
+  ALTER TABLE "balances" ADD COLUMN "total" numeric(19,4) GENERATED ALWAYS AS ((cash - other)) STORED;
+  ALTER TABLE "balances" ADD COLUMN "kind" character varying GENERATED ALWAYS AS (
+  CASE
+      WHEN (cash < (0)::numeric) THEN 'debt'::text
+      ELSE 'asset'::text
+  END) STORED NOT NULL;
+  CREATE INDEX "index_balances_on_total" ON "balances" USING btree ("total");

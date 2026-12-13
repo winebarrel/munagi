@@ -1,0 +1,4 @@
+desc: "Personal finance app"
+repo: maybe-finance/maybe
+ref: 77b5469832758d1cbee1a940f3012a1ae1c74cd3
+adapter: postgresql
