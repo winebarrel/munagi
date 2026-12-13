@@ -1,0 +1,10 @@
+desc: "Enum types are PostgreSQL only"
+files:
+  Schemafile: |
+    create_enum "mood", ["sad", "ok"]
+steps:
+  - run: apply -c mysql2://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:1: enum types are not supported on mysql; use t.column "name", "enum(...)"

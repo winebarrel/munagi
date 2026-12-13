@@ -1,0 +1,13 @@
+desc: "Duplicate columns are rejected"
+files:
+  Schemafile: |
+    create_table "a" do |t|
+      t.string "x"
+      t.text "x"
+    end
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:3: column `x` of `a` is already defined

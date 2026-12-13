@@ -1,0 +1,62 @@
+desc: "Every form of -c connects: mysql2:// and trilogy:// URLs, inline YAML, database.yml with -E, ERB and url"
+files:
+  Schemafile: |
+    create_table "users", force: :cascade do |t|
+      t.string "name"
+    end
+  database.yml: |
+    development:
+      adapter: mysql2
+      host: nowhere.invalid
+    test:
+      adapter: trilogy
+      host: <%= ENV["DB_HOST"] %>
+      port: <%= ENV.fetch("DB_PORT", "$PORT") %>
+      username: $USER
+      password: "$PASSWORD"
+      database: $DATABASE
+  url.yml: |
+    test:
+      adapter: mysql2
+      url: $URL
+steps:
+  - run: apply -c $URL
+    status: 0
+    stdout: |
+      Apply `Schemafile`
+      CREATE TABLE `users` (
+        `id` bigint NOT NULL AUTO_INCREMENT,
+        `name` varchar(255) NULL,
+        PRIMARY KEY (`id`)
+      );
+    stderr: ""
+  - run: "export -c trilogy://$USER:$PASSWORD@$HOST:$PORT/$DATABASE"
+    status: 0
+    stdout: |
+      create_table "users", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+        t.string "name"
+      end
+    stderr: ""
+  - run: "export -c '{adapter: mysql2, host: $HOST, port: $PORT, user: $USER, password: $PASSWORD, database: $DATABASE}'"
+    status: 0
+    stdout: |
+      create_table "users", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+        t.string "name"
+      end
+    stderr: ""
+  - run: export -c database.yml -E test
+    env: 
+      DB_HOST: $HOST
+    status: 0
+    stdout: |
+      create_table "users", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+        t.string "name"
+      end
+    stderr: ""
+  - run: export -c url.yml -E test
+    status: 0
+    stdout: |
+      create_table "users", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+        t.string "name"
+      end
+    stderr: ""

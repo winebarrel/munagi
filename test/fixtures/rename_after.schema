@@ -1,8 +1,0 @@
-create_table "new_t", renamed_from: "old_t", force: :cascade do |t|
-  t.string "a"
-  t.string "b", renamed_from: "a"
-end
-
-create_table "goods", renamed_from: "items", force: :cascade do |t|
-  t.string "c", renamed_from: "a"
-end

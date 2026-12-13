@@ -1,0 +1,47 @@
+desc: "URLs choose the database by scheme; diff of two Schemafiles uses only the type"
+files:
+  a.schema: ""
+  b.schema: |
+    create_table "t", force: :cascade do |t|
+    end
+steps:
+  - run: "diff -c postgres://u:p@h:5432/db a.schema b.schema"
+    status: 1
+    stdout: |
+      CREATE TABLE "t" (
+        "id" bigserial NOT NULL,
+        PRIMARY KEY ("id")
+      );
+    stderr: ""
+  - run: diff -c postgresql://h/db a.schema b.schema
+    status: 1
+    stdout: |
+      CREATE TABLE "t" (
+        "id" bigserial NOT NULL,
+        PRIMARY KEY ("id")
+      );
+    stderr: ""
+  - run: diff -c postgis://h/db a.schema b.schema
+    status: 1
+    stdout: |
+      CREATE TABLE "t" (
+        "id" bigserial NOT NULL,
+        PRIMARY KEY ("id")
+      );
+    stderr: ""
+  - run: "diff -c mysql2://u:p%40@h:3306/db?socket=%2Ftmp%2Fs a.schema b.schema"
+    status: 1
+    stdout: |
+      CREATE TABLE `t` (
+        `id` bigint NOT NULL AUTO_INCREMENT,
+        PRIMARY KEY (`id`)
+      );
+    stderr: ""
+  - run: diff -c trilogy://h/db a.schema b.schema
+    status: 1
+    stdout: |
+      CREATE TABLE `t` (
+        `id` bigint NOT NULL AUTO_INCREMENT,
+        PRIMARY KEY (`id`)
+      );
+    stderr: ""

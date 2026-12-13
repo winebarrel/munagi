@@ -1,0 +1,52 @@
+desc: "Changed indexes, constraints and foreign keys are dropped and added again; missing ones are dropped"
+from: |
+  create_table "parents", force: :cascade do |t|
+  end
+
+  create_table "items", force: :cascade do |t|
+    t.bigint "parent_id"
+    t.string "a"
+    t.string "b"
+    t.integer "n"
+    t.index ["a"], name: "idx_a"
+    t.index ["b"], name: "idx_b"
+    t.index ["a", "b"], name: "idx_gone"
+    t.check_constraint "n < 100", name: "chk_gone"
+    t.check_constraint "n > 0", name: "chk_n"
+    t.unique_constraint ["a"], name: "uq_a"
+  end
+
+  add_foreign_key "items", "parents", column: "n", name: "fk_gone"
+  add_foreign_key "items", "parents"
+to: |
+  create_table "parents", force: :cascade do |t|
+  end
+
+  create_table "items", force: :cascade do |t|
+    t.bigint "parent_id"
+    t.string "a"
+    t.string "b"
+    t.integer "n"
+    t.index ["a"], name: "idx_a", unique: true
+    t.index ["b"], name: "idx_b"
+    t.index ["n"], name: "idx_new"
+    t.check_constraint "n > 1", name: "chk_n"
+    t.check_constraint "n <> 5", name: "chk_new"
+    t.unique_constraint ["a", "b"], name: "uq_a"
+  end
+
+  add_foreign_key "items", "parents", on_delete: :cascade
+sql: |
+  ALTER TABLE "items" DROP CONSTRAINT "fk_gone";
+  ALTER TABLE "items" DROP CONSTRAINT "fk_rails_ed5bf219ac";
+  ALTER TABLE "items" DROP CONSTRAINT "chk_gone";
+  ALTER TABLE "items" DROP CONSTRAINT "chk_n";
+  ALTER TABLE "items" DROP CONSTRAINT "uq_a";
+  DROP INDEX "idx_a";
+  DROP INDEX "idx_gone";
+  CREATE UNIQUE INDEX "idx_a" ON "items" USING btree ("a");
+  CREATE INDEX "idx_new" ON "items" USING btree ("n");
+  ALTER TABLE "items" ADD CONSTRAINT "chk_n" CHECK (n > 1);
+  ALTER TABLE "items" ADD CONSTRAINT "uq_a" UNIQUE ("a", "b");
+  ALTER TABLE "items" ADD CONSTRAINT "chk_new" CHECK (n <> 5);
+  ALTER TABLE "items" ADD CONSTRAINT "fk_rails_ed5bf219ac" FOREIGN KEY ("parent_id") REFERENCES "parents" ("id") ON DELETE CASCADE;

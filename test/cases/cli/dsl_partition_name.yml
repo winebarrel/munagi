@@ -1,0 +1,12 @@
+desc: "A partition cannot reuse a table name"
+files:
+  Schemafile: |
+    create_table "t" do |t|
+    end
+    create_partition "t", partition_of: "t", default: true
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:3: table `t` is already defined

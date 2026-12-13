@@ -1,0 +1,43 @@
+desc: "Unknown options are warned about and ignored"
+to: |
+  create_table "a", foo: 1, force: :cascade do |t|
+    t.string "x", bar: true
+    t.timestamps baz: 1, null: true
+    t.references "b", qux: 1
+    t.index ["x"], quux: 1
+    t.check_constraint "1 = 1", name: "c", zap: 1
+  end
+
+  add_foreign_key "a", "bs", column: "b_id", wat: 1
+  create_view "v", sql_definition: "SELECT 1 AS one", huh: 1
+
+  create_table "bs", force: :cascade do |t|
+  end
+sql: |
+  CREATE TABLE "a" (
+    "id" bigserial NOT NULL,
+    "x" character varying,
+    "created_at" timestamp(6) without time zone,
+    "updated_at" timestamp(6) without time zone,
+    "b_id" bigint,
+    PRIMARY KEY ("id"),
+    CONSTRAINT "c" CHECK (1 = 1)
+  );
+  CREATE INDEX "index_a_on_b_id" ON "a" USING btree ("b_id");
+  CREATE INDEX "index_a_on_x" ON "a" USING btree ("x");
+  CREATE TABLE "bs" (
+    "id" bigserial NOT NULL,
+    PRIMARY KEY ("id")
+  );
+  ALTER TABLE "a" ADD CONSTRAINT "fk_rails_ca23efad7e" FOREIGN KEY ("b_id") REFERENCES "bs" ("id");
+  CREATE VIEW "v" AS
+  SELECT 1 AS one;
+warn: |
+  [WARN] to.schema:1: option `foo` is not supported and ignored
+  [WARN] to.schema:2: option `bar` is not supported and ignored
+  [WARN] to.schema:3: option `baz` is not supported and ignored
+  [WARN] to.schema:4: option `qux` is not supported and ignored
+  [WARN] to.schema:5: option `quux` is not supported and ignored
+  [WARN] to.schema:6: option `zap` is not supported and ignored
+  [WARN] to.schema:9: option `wat` is not supported and ignored
+  [WARN] to.schema:10: option `huh` is not supported and ignored

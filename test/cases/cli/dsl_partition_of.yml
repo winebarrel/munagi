@@ -1,0 +1,10 @@
+desc: "A partition needs partition_of"
+files:
+  Schemafile: |
+    create_partition "p", for_values: "IN (1)"
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:1: `partition_of` is missing

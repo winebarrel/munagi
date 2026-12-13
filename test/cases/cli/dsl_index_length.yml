@@ -1,0 +1,12 @@
+desc: "An index length must be an integer or a hash"
+files:
+  Schemafile: |
+    create_table "a" do |t|
+      t.index ["x"], length: "1"
+    end
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:2: `length` must be an integer or a hash

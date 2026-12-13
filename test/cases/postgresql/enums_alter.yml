@@ -1,0 +1,23 @@
+desc: "New enum values are added in place, and a column changes between an enum and a string"
+from: |
+  create_enum "mood", ["ok"]
+  create_enum "level", ["low", "high"]
+
+  create_table "people", force: :cascade do |t|
+    t.string "mood"
+    t.enum "level", enum_type: "level"
+  end
+to: |
+  create_enum "mood", ["sad", "ok", "good", "happy"]
+  create_enum "level", ["low", "high"]
+
+  create_table "people", force: :cascade do |t|
+    t.enum "mood", enum_type: "mood"
+    t.string "level"
+  end
+sql: |
+  ALTER TYPE "mood" ADD VALUE 'sad' BEFORE 'ok';
+  ALTER TYPE "mood" ADD VALUE 'good' AFTER 'ok';
+  ALTER TYPE "mood" ADD VALUE 'happy' AFTER 'good';
+  ALTER TABLE "people" ALTER COLUMN "mood" TYPE mood USING "mood"::text::mood;
+  ALTER TABLE "people" ALTER COLUMN "level" TYPE character varying USING "level"::text::character varying;

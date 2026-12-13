@@ -1,0 +1,33 @@
+desc: "add_foreign_key with column, primary_key, name, on_delete and on_update"
+to: |
+  create_table "companies", force: :cascade do |t|
+    t.string "code", null: false
+    t.index ["code"], name: "idx_code", unique: true
+  end
+
+  create_table "people", force: :cascade do |t|
+    t.bigint "company_id"
+    t.bigint "employer_id"
+    t.string "company_code"
+  end
+
+  add_foreign_key "people", "companies"
+  add_foreign_key "people", "companies", column: "employer_id", name: "fk_employer", on_delete: :nullify, on_update: :restrict
+  add_foreign_key "people", "companies", column: "company_code", primary_key: "code", on_delete: :cascade
+sql: |
+  CREATE TABLE `companies` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    `code` varchar(255) NOT NULL,
+    PRIMARY KEY (`id`)
+  );
+  CREATE UNIQUE INDEX `idx_code` ON `companies` (`code`);
+  CREATE TABLE `people` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    `company_id` bigint NULL,
+    `employer_id` bigint NULL,
+    `company_code` varchar(255) NULL,
+    PRIMARY KEY (`id`)
+  );
+  ALTER TABLE `people` ADD CONSTRAINT `fk_rails_3f14afd23d` FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`);
+  ALTER TABLE `people` ADD CONSTRAINT `fk_employer` FOREIGN KEY (`employer_id`) REFERENCES `companies` (`id`) ON DELETE SET NULL ON UPDATE RESTRICT;
+  ALTER TABLE `people` ADD CONSTRAINT `fk_rails_ef45a834ab` FOREIGN KEY (`company_code`) REFERENCES `companies` (`code`) ON DELETE CASCADE;

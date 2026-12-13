@@ -1,0 +1,55 @@
+desc: "-c takes inline YAML; the adapter chooses the database and defaults to postgresql"
+files:
+  a.schema: ""
+  b.schema: |
+    create_table "t", force: :cascade do |t|
+    end
+steps:
+  - run: "diff -c 'adapter: mysql2' a.schema b.schema"
+    status: 1
+    stdout: |
+      CREATE TABLE `t` (
+        `id` bigint NOT NULL AUTO_INCREMENT,
+        PRIMARY KEY (`id`)
+      );
+    stderr: ""
+  - run: "diff -c '{adapter: trilogy, host: h}' a.schema b.schema"
+    status: 1
+    stdout: |
+      CREATE TABLE `t` (
+        `id` bigint NOT NULL AUTO_INCREMENT,
+        PRIMARY KEY (`id`)
+      );
+    stderr: ""
+  - run: "diff -c '{adapter: postgis, database: db}' a.schema b.schema"
+    status: 1
+    stdout: |
+      CREATE TABLE "t" (
+        "id" bigserial NOT NULL,
+        PRIMARY KEY ("id")
+      );
+    stderr: ""
+  - run: "diff -c 'host: h' a.schema b.schema"
+    status: 1
+    stdout: |
+      CREATE TABLE "t" (
+        "id" bigserial NOT NULL,
+        PRIMARY KEY ("id")
+      );
+    stderr: ""
+  - run: "diff -c '{adapter: mysql2, url: mysql2://h/db}' a.schema b.schema"
+    status: 1
+    stdout: |
+      CREATE TABLE `t` (
+        `id` bigint NOT NULL AUTO_INCREMENT,
+        PRIMARY KEY (`id`)
+      );
+    stderr: ""
+  - run: "diff -c '{adapter: postgresql, url: postgres://h/db}' a.schema b.schema"
+    status: 1
+    stdout: |
+      CREATE TABLE "t" (
+        "id" bigserial NOT NULL,
+        PRIMARY KEY ("id")
+      );
+    stderr: ""

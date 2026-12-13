@@ -1,0 +1,12 @@
+desc: "An unknown option or a missing argument is an error"
+steps:
+  - run: apply --nope
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] invalid option: --nope
+  - run: apply -c
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] missing argument: -c

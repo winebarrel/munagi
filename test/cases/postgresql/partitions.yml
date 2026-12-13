@@ -1,0 +1,35 @@
+desc: "New partitions are created, also partitioned ones; other bounds or partitioning are only warned about"
+from: |
+  create_table "events", primary_key: ["id", "at"], options: "PARTITION BY RANGE (at)", force: :cascade do |t|
+    t.bigint "id"
+    t.datetime "at"
+  end
+
+  create_partition "events_2024", partition_of: "events", for_values: "FROM ('2024-01-01 00:00:00') TO ('2025-01-01 00:00:00')"
+
+  create_table "logs", options: "PARTITION BY LIST (kind)", primary_key: ["id", "kind"], force: :cascade do |t|
+    t.bigint "id"
+    t.string "kind"
+  end
+to: |
+  create_table "events", primary_key: ["id", "at"], options: "PARTITION BY RANGE (at)", force: :cascade do |t|
+    t.bigint "id"
+    t.datetime "at"
+  end
+
+  create_partition "events_2024", partition_of: "events", for_values: "FROM ('2024-01-01 00:00:00') TO ('2024-07-01 00:00:00')"
+  create_partition "events_2025", partition_of: "events", for_values: "FROM ('2025-01-01 00:00:00') TO ('2026-01-01 00:00:00')", options: "PARTITION BY LIST (id)"
+  create_partition "events_2025_1", partition_of: "events_2025", for_values: "IN (1)"
+  create_partition "events_other", partition_of: "events", default: true
+
+  create_table "logs", options: "PARTITION BY HASH (id)", primary_key: ["id", "kind"], force: :cascade do |t|
+    t.bigint "id"
+    t.string "kind"
+  end
+sql: |
+  CREATE TABLE "events_2025" PARTITION OF "events" FOR VALUES FROM ('2025-01-01 00:00:00') TO ('2026-01-01 00:00:00') PARTITION BY LIST (id);
+  CREATE TABLE "events_2025_1" PARTITION OF "events_2025" FOR VALUES IN (1);
+  CREATE TABLE "events_other" PARTITION OF "events" DEFAULT;
+warn: |
+  [WARN] partitioning of `logs` differs, but munagi does not change partitioning
+  [WARN] partition `events_2024` differs, but munagi does not change partitions

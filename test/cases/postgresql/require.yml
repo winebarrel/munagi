@@ -1,0 +1,30 @@
+desc: "require and require_relative read other files, relative to the requiring one; define blocks are read"
+to: |
+  require "lib/users.schema"
+  require_relative "lib/posts"
+sql: |
+  CREATE TABLE "posts" (
+    "id" bigserial NOT NULL,
+    "user_id" bigint,
+    PRIMARY KEY ("id")
+  );
+  CREATE INDEX "index_posts_on_user_id" ON "posts" USING btree ("user_id");
+  CREATE TABLE "users" (
+    "id" bigserial NOT NULL,
+    "name" character varying,
+    PRIMARY KEY ("id")
+  );
+  ALTER TABLE "posts" ADD CONSTRAINT "fk_rails_5b5ddfd518" FOREIGN KEY ("user_id") REFERENCES "users" ("id");
+files:
+  lib/posts.rb: |
+    create_table "posts", force: :cascade do |t|
+      t.references "user"
+    end
+
+    ActiveRecord::Schema[7.1].define(version: 2024_01_01_000000) do
+      add_foreign_key "posts", "users"
+    end
+  lib/users.schema: |
+    create_table "users", force: :cascade do |t|
+      t.string "name"
+    end

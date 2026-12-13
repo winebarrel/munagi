@@ -1,0 +1,12 @@
+desc: "Integer options are checked"
+files:
+  Schemafile: |
+    create_table "a" do |t|
+      t.string "x", limit: "1"
+    end
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:2: `limit` must be an integer

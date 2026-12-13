@@ -1,0 +1,12 @@
+desc: "An unknown scheme or a malformed URL is an error"
+steps:
+  - run: export -c sqlite3://db
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] unsupported adapter: sqlite3
+  - run: export -c mysql2://h:port/db
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] invalid URL: mysql2://h:port/db

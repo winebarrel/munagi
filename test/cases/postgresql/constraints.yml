@@ -1,0 +1,38 @@
+desc: "Check, unique and exclusion constraints, in the table and with add_*_constraint; validate: false adds the check NOT VALID"
+to: |
+  create_table "rooms", force: :cascade do |t|
+    t.integer "capacity"
+    t.string "code"
+    t.string "floor"
+    t.tsrange "during"
+    t.boolean "active"
+    t.check_constraint "capacity > 0", name: "chk_capacity"
+    t.check_constraint "capacity < 1000"
+    t.check_constraint "char_length(code::text) = 4", name: "chk_code", validate: false
+    t.unique_constraint ["code"], name: "uq_code", deferrable: :deferred
+    t.unique_constraint "floor", nulls_not_distinct: true
+    t.exclusion_constraint "during WITH &&", using: :gist, name: "ex_during", deferrable: :immediate
+  end
+
+  add_check_constraint "rooms", "capacity <> 13", name: "chk_unlucky"
+  add_unique_constraint "rooms", ["code", "floor"], name: "uq_code_floor", deferrable: false
+  add_exclusion_constraint "rooms", "during WITH &&", using: :gist, name: "ex_during_all"
+sql: |
+  CREATE TABLE "rooms" (
+    "id" bigserial NOT NULL,
+    "capacity" integer,
+    "code" character varying,
+    "floor" character varying,
+    "during" tsrange,
+    "active" boolean,
+    PRIMARY KEY ("id"),
+    CONSTRAINT "chk_capacity" CHECK (capacity > 0),
+    CONSTRAINT "chk_rails_06255e1e9c" CHECK (capacity < 1000),
+    CONSTRAINT "uq_code" UNIQUE ("code") DEFERRABLE INITIALLY DEFERRED,
+    CONSTRAINT "uniq_rails_5d44448dda" UNIQUE NULLS NOT DISTINCT ("floor"),
+    CONSTRAINT "ex_during" EXCLUDE USING gist (during WITH &&) DEFERRABLE INITIALLY IMMEDIATE,
+    CONSTRAINT "chk_unlucky" CHECK (capacity <> 13),
+    CONSTRAINT "uq_code_floor" UNIQUE ("code", "floor"),
+    CONSTRAINT "ex_during_all" EXCLUDE USING gist (during WITH &&)
+  );
+  ALTER TABLE "rooms" ADD CONSTRAINT "chk_code" CHECK (char_length(code::text) = 4) NOT VALID;

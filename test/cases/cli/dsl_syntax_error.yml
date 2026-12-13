@@ -1,0 +1,10 @@
+desc: "Syntax errors are reported"
+files:
+  Schemafile: |
+    create_table "a" do |t
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile: line 2: syntax error: expected the block parameters to end with `|`

@@ -1,0 +1,28 @@
+desc: "A config that is not a hash, an unknown adapter or other ERB is an error"
+files:
+  a.schema: ""
+  erb.yml: |
+    adapter: <%= 1 + 1 %>
+  list.yml: |
+    - a
+steps:
+  - run: "diff -c 'just text' a.schema a.schema"
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] invalid config: just text
+  - run: diff -c list.yml a.schema a.schema
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] invalid config: list.yml
+  - run: "diff -c 'adapter: sqlite3' a.schema a.schema"
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] unsupported adapter: sqlite3
+  - run: diff -c erb.yml a.schema a.schema
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] ERB other than ENV[...] and ENV.fetch(...) is not supported in the config

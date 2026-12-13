@@ -1,0 +1,12 @@
+desc: "A unique constraint needs columns"
+files:
+  Schemafile: |
+    create_table "a" do |t|
+      t.unique_constraint
+    end
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:2: columns are missing

@@ -1,0 +1,12 @@
+desc: "Exclusion constraints are PostgreSQL only"
+files:
+  Schemafile: |
+    create_table "a" do |t|
+      t.exclusion_constraint "x WITH ="
+    end
+steps:
+  - run: apply -c mysql2://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:2: exclusion constraints are not supported on mysql; use a unique index

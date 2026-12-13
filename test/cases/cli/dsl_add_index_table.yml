@@ -1,0 +1,10 @@
+desc: "add_index needs a defined table"
+files:
+  Schemafile: |
+    add_index "nope", ["x"]
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] add_index: table `nope` is not defined

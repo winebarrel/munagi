@@ -1,0 +1,12 @@
+desc: "A default must be a literal or a lambda"
+files:
+  Schemafile: |
+    create_table "a" do |t|
+      t.string "x", default: Time.now
+    end
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:2: unsupported default: `now`

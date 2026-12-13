@@ -1,0 +1,38 @@
+desc: "export writes to stdout, or to -o"
+files:
+  Schemafile: |
+    create_table "users", force: :cascade do |t|
+      t.string "name"
+    end
+steps:
+  - run: apply -c $URL
+    status: 0
+    stdout: |
+      Apply `Schemafile`
+      CREATE TABLE "users" (
+        "id" bigserial NOT NULL,
+        "name" character varying,
+        PRIMARY KEY ("id")
+      );
+    stderr: ""
+  - run: export -c $URL
+    status: 0
+    stdout: |
+      enable_extension "plpgsql"
+
+      create_table "users", force: :cascade do |t|
+        t.string "name"
+      end
+    stderr: ""
+  - run: export -c $URL -o out.schema
+    status: 0
+    stdout: |
+      Export Schema to `out.schema`
+    stderr: ""
+    file: 
+      out.schema: |
+        enable_extension "plpgsql"
+
+        create_table "users", force: :cascade do |t|
+          t.string "name"
+        end

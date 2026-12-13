@@ -1,0 +1,12 @@
+desc: "A default lambda must return a string"
+files:
+  Schemafile: |
+    create_table "a" do |t|
+      t.string "x", default: -> { 1 }
+    end
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:2: a default lambda must return a string

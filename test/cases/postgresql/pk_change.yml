@@ -1,0 +1,40 @@
+desc: "With --allow-pk-change, the key columns change type, or the key is dropped and added again"
+from: |
+  create_table "a", force: :cascade do |t|
+    t.string "name"
+  end
+
+  create_table "b", primary_key: ["x", "y"], force: :cascade do |t|
+    t.integer "x"
+    t.integer "y"
+  end
+
+  create_table "c", id: :integer, force: :cascade do |t|
+  end
+
+  create_table "d", id: false, force: :cascade do |t|
+    t.integer "k", null: false
+  end
+to: |
+  create_table "a", id: :serial, force: :cascade do |t|
+    t.string "name"
+  end
+
+  create_table "b", primary_key: ["x"], force: :cascade do |t|
+    t.integer "x"
+    t.integer "y", null: false
+  end
+
+  create_table "c", force: :cascade do |t|
+  end
+
+  create_table "d", primary_key: "k", id: false, force: :cascade do |t|
+    t.integer "k"
+  end
+flags: [--allow-pk-change]
+sql: |
+  ALTER TABLE "a" ALTER COLUMN "id" TYPE integer;
+  ALTER TABLE "b" DROP CONSTRAINT "b_pkey";
+  ALTER TABLE "b" ADD PRIMARY KEY ("x");
+  ALTER TABLE "c" ALTER COLUMN "id" TYPE bigint;
+  ALTER TABLE "d" ADD PRIMARY KEY ("k");

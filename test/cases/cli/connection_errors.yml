@@ -1,0 +1,10 @@
+desc: "Connection errors are reported with the client library's message"
+steps:
+  - run: export -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr_match: "\\A\\[ERROR\\] .*127\\.0\\.0\\.1"
+  - run: export -c mysql2://root@127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr_match: "\\A\\[ERROR\\] .*127\\.0\\.0\\.1"

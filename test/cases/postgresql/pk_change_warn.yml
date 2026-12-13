@@ -1,0 +1,39 @@
+desc: "Without --allow-pk-change, a primary key difference is only warned about"
+from: |
+  create_table "a", force: :cascade do |t|
+    t.string "name"
+  end
+
+  create_table "b", primary_key: ["x", "y"], force: :cascade do |t|
+    t.integer "x"
+    t.integer "y"
+  end
+
+  create_table "c", id: :integer, force: :cascade do |t|
+  end
+
+  create_table "d", id: false, force: :cascade do |t|
+    t.integer "k", null: false
+  end
+to: |
+  create_table "a", id: :serial, force: :cascade do |t|
+    t.string "name"
+  end
+
+  create_table "b", primary_key: ["x"], force: :cascade do |t|
+    t.integer "x"
+    t.integer "y", null: false
+  end
+
+  create_table "c", force: :cascade do |t|
+  end
+
+  create_table "d", primary_key: "k", id: false, force: :cascade do |t|
+    t.integer "k"
+  end
+sql: ""
+warn: |
+  [WARN] primary key of `a` differs; use --allow-pk-change to change it
+  [WARN] primary key of `b` differs; use --allow-pk-change to change it
+  [WARN] primary key of `c` differs; use --allow-pk-change to change it
+  [WARN] primary key of `d` differs; use --allow-pk-change to change it

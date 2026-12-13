@@ -1,0 +1,10 @@
+desc: "execute with a condition block is rejected"
+files:
+  Schemafile: |
+    execute("SELECT 1") { |c| true }
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:1: execute with a condition block is not supported

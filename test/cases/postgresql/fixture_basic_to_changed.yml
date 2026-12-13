@@ -1,0 +1,231 @@
+desc: "Every kind of change at once; diff exits 1 on a difference and 0 without"
+from: |
+  enable_extension "pgcrypto"
+
+  create_enum "mood", ["sad", "ok"]
+  create_enum "unused_kind", ["x", "y"]
+
+  create_table "users", force: :cascade, comment: "ユーザー" do |t|
+    t.string "name", limit: 255, null: false
+    t.integer "age", default: 0
+    t.decimal "score", precision: 10, scale: 2
+    t.text "tags", array: true, default: []
+    t.boolean "active", default: true, null: false
+    t.jsonb "settings", default: "{}"
+    t.datetime "joined_at", default: -> { "CURRENT_TIMESTAMP" }
+    t.timestamps
+    t.index ["name"], name: "idx_name", unique: true
+    t.index "lower((name)::text)", name: "idx_lower_name"
+    t.enum "mood", enum_type: "mood", default: "ok"
+    t.check_constraint "age >= 0", name: "age_check"
+    t.check_constraint "age <= 200"
+  end
+
+  create_table "posts", force: :cascade do |t|
+    t.references "user", null: false, foreign_key: { on_delete: :cascade }
+    t.string "title", default: "it's"
+    t.text "body"
+    t.datetime "deleted_at"
+    t.index ["title"], name: "idx_title", where: "deleted_at IS NULL", order: { title: :desc }
+  end
+
+  create_table "tokens", id: :uuid, force: :cascade do |t|
+    t.string "value"
+  end
+
+  create_table "departments", primary_key: "dept_no", id: { type: :string, limit: 4 }, force: :cascade do |t|
+    t.string "dept_name", limit: 40, null: false
+  end
+
+  create_table "dept_emp", primary_key: ["emp_no", "dept_no"], force: :cascade do |t|
+    t.string "dept_no", limit: 4, null: false
+    t.integer "emp_no", null: false
+    t.unique_constraint ["emp_no"], name: "uniq_emp"
+  end
+
+  create_table "reservations", force: :cascade do |t|
+    t.tsrange "during"
+    t.boolean "cancelled", default: false, null: false
+    t.exclusion_constraint "during WITH &&", using: :gist
+  end
+
+  add_foreign_key "dept_emp", "departments", column: "dept_no", primary_key: "dept_no"
+
+  create_view "active_users", sql_definition: "SELECT id, name FROM users WHERE active"
+
+  create_view "active_user_names", sql_definition: "SELECT name FROM active_users"
+
+  create_table "events", primary_key: ["id", "created_at"], options: "PARTITION BY RANGE (created_at)", force: :cascade do |t|
+    t.bigserial "id", null: false
+    t.datetime "created_at", null: false
+    t.index ["created_at"], name: "idx_events_created_at"
+  end
+
+  create_partition "events_2024", partition_of: "events", for_values: "FROM ('2024-01-01 00:00:00') TO ('2025-01-01 00:00:00')"
+  create_partition "events_default", partition_of: "events", default: true
+to: |
+  enable_extension "pgcrypto"
+
+  create_enum "mood", ["sad", "ok", "happy"]
+
+  create_table "users", force: :cascade, comment: "利用者" do |t|
+    t.string "name", limit: 100, null: false, comment: "名前"
+    t.bigint "age", default: 20, null: false
+    t.decimal "score", precision: 10, scale: 2, default: "0.0"
+    t.text "tags", array: true, default: ["a", "b c"]
+    t.boolean "active", default: false, null: false
+    t.jsonb "settings", default: "{}"
+    t.timestamps
+    t.string "email"
+    t.index ["name", "email"], name: "idx_name", unique: true
+    t.enum "mood", enum_type: "mood", default: "ok", null: false
+    t.check_constraint "age >= 18", name: "age_check"
+  end
+
+  create_table "posts", force: :cascade do |t|
+    t.references "user", null: false, foreign_key: true
+    t.string "title", default: "it's"
+    t.text "content", renamed_from: "body"
+    t.datetime "deleted_at"
+    t.index ["title"], name: "idx_title", where: "deleted_at IS NOT NULL"
+  end
+
+  create_table "divisions", renamed_from: "departments", primary_key: "dept_no", id: { type: :string, limit: 4 }, force: :cascade do |t|
+    t.string "dept_name", limit: 40, null: false
+  end
+
+  create_table "dept_emp", primary_key: ["emp_no", "dept_no"], force: :cascade do |t|
+    t.string "dept_no", limit: 4, null: false
+    t.integer "emp_no", null: false
+    t.unique_constraint ["emp_no", "dept_no"], deferrable: :deferred, name: "uniq_emp"
+  end
+
+  add_check_constraint "posts", "char_length(title::text) > 0", name: "title_check", validate: false
+
+  add_foreign_key "dept_emp", "divisions", column: "dept_no", primary_key: "dept_no"
+
+  create_table "reservations", force: :cascade do |t|
+    t.tsrange "during"
+    t.boolean "cancelled", default: false, null: false
+    t.exclusion_constraint "during WITH &&", where: "NOT cancelled", using: :gist
+  end
+
+  create_view "active_users", sql_definition: <<-SQL
+    SELECT id,
+        name,
+        email
+       FROM users
+      WHERE active
+  SQL
+
+  create_view "active_user_names", sql_definition: <<-SQL
+    SELECT name
+       FROM active_users
+  SQL
+
+  create_table "events", primary_key: ["id", "created_at"], options: "PARTITION BY RANGE (created_at)", force: :cascade do |t|
+    t.bigserial "id", null: false
+    t.datetime "created_at", null: false
+    t.index ["created_at"], name: "idx_events_created_at"
+  end
+
+  create_partition "events_2024", partition_of: "events", for_values: "FROM ('2024-01-01 00:00:00') TO ('2025-01-01 00:00:00')"
+  create_partition "events_default", partition_of: "events", default: true
+  create_partition "events_2025", partition_of: "events", for_values: "FROM ('2025-01-01 00:00:00') TO ('2026-01-01 00:00:00')"
+flags: [--drop-table]
+sql: |
+  ALTER TABLE "departments" RENAME TO "divisions";
+  ALTER TABLE "posts" RENAME COLUMN "body" TO "content";
+  ALTER TYPE "mood" ADD VALUE 'happy' AFTER 'ok';
+  DROP VIEW "active_user_names";
+  DROP VIEW "active_users";
+  ALTER TABLE "posts" DROP CONSTRAINT "fk_rails_5b5ddfd518";
+  ALTER TABLE "dept_emp" DROP CONSTRAINT "uniq_emp";
+  ALTER TABLE "dept_emp" ADD CONSTRAINT "uniq_emp" UNIQUE ("emp_no", "dept_no") DEFERRABLE INITIALLY DEFERRED;
+  DROP INDEX "idx_title";
+  CREATE INDEX "idx_title" ON "posts" USING btree ("title") WHERE deleted_at IS NOT NULL;
+  ALTER TABLE "posts" ADD CONSTRAINT "title_check" CHECK (char_length(title::text) > 0) NOT VALID;
+  ALTER TABLE "reservations" DROP CONSTRAINT "excl_rails_c87efcf015";
+  ALTER TABLE "reservations" ADD CONSTRAINT "excl_rails_c87efcf015" EXCLUDE USING gist (during WITH &&) WHERE (NOT cancelled);
+  ALTER TABLE "users" DROP CONSTRAINT "age_check";
+  ALTER TABLE "users" DROP CONSTRAINT "chk_rails_1ef9e4bae6";
+  DROP INDEX "idx_name";
+  DROP INDEX "idx_lower_name";
+  ALTER TABLE "users" ALTER COLUMN "name" TYPE character varying(100);
+  COMMENT ON COLUMN "users"."name" IS '名前';
+  ALTER TABLE "users" ALTER COLUMN "age" TYPE bigint;
+  ALTER TABLE "users" ALTER COLUMN "age" SET DEFAULT 20;
+  ALTER TABLE "users" ALTER COLUMN "age" SET NOT NULL;
+  ALTER TABLE "users" ALTER COLUMN "score" SET DEFAULT '0.0';
+  ALTER TABLE "users" ALTER COLUMN "tags" SET DEFAULT '{a,"b c"}';
+  ALTER TABLE "users" ALTER COLUMN "active" SET DEFAULT FALSE;
+  ALTER TABLE "users" ADD COLUMN "email" character varying;
+  ALTER TABLE "users" ALTER COLUMN "mood" SET NOT NULL;
+  ALTER TABLE "users" DROP COLUMN "joined_at";
+  CREATE UNIQUE INDEX "idx_name" ON "users" USING btree ("name", "email");
+  ALTER TABLE "users" ADD CONSTRAINT "age_check" CHECK (age >= 18);
+  COMMENT ON TABLE "users" IS '利用者';
+  CREATE TABLE "events_2025" PARTITION OF "events" FOR VALUES FROM ('2025-01-01 00:00:00') TO ('2026-01-01 00:00:00');
+  DROP TABLE "tokens";
+  DROP TYPE "unused_kind";
+  ALTER TABLE "posts" ADD CONSTRAINT "fk_rails_5b5ddfd518" FOREIGN KEY ("user_id") REFERENCES "users" ("id");
+  CREATE VIEW "active_users" AS
+  SELECT id,
+        name,
+        email
+       FROM users
+      WHERE active;
+  CREATE VIEW "active_user_names" AS
+  SELECT name
+       FROM active_users;
+database_sql: |
+  ALTER TABLE "departments" RENAME TO "divisions";
+  ALTER TABLE "posts" RENAME COLUMN "body" TO "content";
+  ALTER TYPE "mood" ADD VALUE 'happy' AFTER 'ok';
+  DROP VIEW "active_user_names";
+  DROP VIEW "active_users";
+  ALTER TABLE "posts" DROP CONSTRAINT "fk_rails_5b5ddfd518";
+  ALTER TABLE "dept_emp" DROP CONSTRAINT "uniq_emp";
+  ALTER TABLE "dept_emp" ADD CONSTRAINT "uniq_emp" UNIQUE ("emp_no", "dept_no") DEFERRABLE INITIALLY DEFERRED;
+  DROP INDEX "idx_title";
+  CREATE INDEX "idx_title" ON "posts" USING btree ("title") WHERE deleted_at IS NOT NULL;
+  ALTER TABLE "posts" ADD CONSTRAINT "title_check" CHECK (char_length(title::text) > 0) NOT VALID;
+  ALTER TABLE "reservations" DROP CONSTRAINT "excl_rails_c87efcf015";
+  ALTER TABLE "reservations" ADD CONSTRAINT "excl_rails_c87efcf015" EXCLUDE USING gist (during WITH &&) WHERE (NOT cancelled);
+  ALTER TABLE "users" DROP CONSTRAINT "age_check";
+  ALTER TABLE "users" DROP CONSTRAINT "chk_rails_1ef9e4bae6";
+  DROP INDEX "idx_lower_name";
+  DROP INDEX "idx_name";
+  ALTER TABLE "users" ALTER COLUMN "name" TYPE character varying(100);
+  COMMENT ON COLUMN "users"."name" IS '名前';
+  ALTER TABLE "users" ALTER COLUMN "age" TYPE bigint;
+  ALTER TABLE "users" ALTER COLUMN "age" SET DEFAULT 20;
+  ALTER TABLE "users" ALTER COLUMN "age" SET NOT NULL;
+  ALTER TABLE "users" ALTER COLUMN "score" SET DEFAULT '0.0';
+  ALTER TABLE "users" ALTER COLUMN "tags" SET DEFAULT '{a,"b c"}';
+  ALTER TABLE "users" ALTER COLUMN "active" SET DEFAULT FALSE;
+  ALTER TABLE "users" ADD COLUMN "email" character varying;
+  ALTER TABLE "users" ALTER COLUMN "mood" SET NOT NULL;
+  ALTER TABLE "users" DROP COLUMN "joined_at";
+  CREATE UNIQUE INDEX "idx_name" ON "users" USING btree ("name", "email");
+  ALTER TABLE "users" ADD CONSTRAINT "age_check" CHECK (age >= 18);
+  COMMENT ON TABLE "users" IS '利用者';
+  CREATE TABLE "events_2025" PARTITION OF "events" FOR VALUES FROM ('2025-01-01 00:00:00') TO ('2026-01-01 00:00:00');
+  DROP TABLE "tokens";
+  DROP TYPE "unused_kind";
+  ALTER TABLE "posts" ADD CONSTRAINT "fk_rails_5b5ddfd518" FOREIGN KEY ("user_id") REFERENCES "users" ("id");
+  CREATE VIEW "active_users" AS
+  SELECT id,
+        name,
+        email
+       FROM users
+      WHERE active;
+  CREATE VIEW "active_user_names" AS
+  SELECT name
+       FROM active_users;
+steps:
+  - run: diff -c $URL --drop-table from.schema to.schema
+    status: 1
+  - run: diff -c $URL from.schema from.schema
+    status: 0
+    stdout: ""

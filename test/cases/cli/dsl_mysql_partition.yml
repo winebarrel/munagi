@@ -1,0 +1,10 @@
+desc: "create_partition is PostgreSQL only"
+files:
+  Schemafile: |
+    create_partition "p", partition_of: "t", default: true
+steps:
+  - run: apply -c mysql2://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:1: create_partition is not supported on mysql; give the partitions in options: "PARTITION BY ..."

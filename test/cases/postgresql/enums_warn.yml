@@ -1,0 +1,11 @@
+desc: "Removing or reordering enum values is only warned about"
+from: |
+  create_enum "mood", ["sad", "ok", "happy"]
+  create_enum "level", ["low", "high"]
+to: |
+  create_enum "mood", ["sad", "happy"]
+  create_enum "level", ["high", "low"]
+sql: ""
+warn: |
+  [WARN] enum `level` differs, but munagi only adds values to an enum: ["low", "high"] -> ["high", "low"]
+  [WARN] enum `mood` differs, but munagi only adds values to an enum: ["sad", "ok", "happy"] -> ["sad", "happy"]

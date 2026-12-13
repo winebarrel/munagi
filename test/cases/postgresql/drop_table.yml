@@ -1,0 +1,48 @@
+desc: "With --drop-table, missing tables, partitions, views and unused enums are dropped, foreign keys first"
+from: |
+  create_enum "mood", ["ok"]
+  create_enum "kept", ["x"]
+
+  create_table "stay", force: :cascade do |t|
+    t.enum "k", enum_type: "kept"
+  end
+
+  create_table "gone", force: :cascade do |t|
+    t.enum "m", enum_type: "mood"
+    t.bigint "stay_id"
+  end
+
+  add_foreign_key "gone", "stay"
+
+  create_table "events", options: "PARTITION BY LIST (kind)", primary_key: ["id", "kind"], force: :cascade do |t|
+    t.bigint "id"
+    t.string "kind"
+  end
+
+  create_partition "events_a", partition_of: "events", for_values: "IN ('a')"
+  create_partition "events_b", partition_of: "events", for_values: "IN ('b')"
+
+  create_view "v_stay", sql_definition: "SELECT id FROM stay"
+  create_view "v_gone", sql_definition: "SELECT id FROM gone"
+to: |
+  create_enum "kept", ["x"]
+
+  create_table "stay", force: :cascade do |t|
+    t.enum "k", enum_type: "kept"
+  end
+
+  create_table "events", options: "PARTITION BY LIST (kind)", primary_key: ["id", "kind"], force: :cascade do |t|
+    t.bigint "id"
+    t.string "kind"
+  end
+
+  create_partition "events_a", partition_of: "events", for_values: "IN ('a')"
+
+  create_view "v_stay", sql_definition: "SELECT id FROM stay"
+flags: [--drop-table]
+sql: |
+  DROP VIEW "v_gone";
+  ALTER TABLE "gone" DROP CONSTRAINT "fk_rails_b3930e0040";
+  DROP TABLE "events_b";
+  DROP TABLE "gone";
+  DROP TYPE "mood";

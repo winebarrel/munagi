@@ -1,0 +1,11 @@
+desc: "Duplicate enums are rejected"
+files:
+  Schemafile: |
+    create_enum "m", ["a"]
+    create_enum "m", ["b"]
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:2: enum `m` is already defined

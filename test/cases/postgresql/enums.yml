@@ -1,0 +1,20 @@
+desc: "create_enum and t.enum, whose enum_type defaults to the column name"
+to: |
+  create_enum "mood", ["sad", "ok", "happy"]
+  create_enum "status", ["on", "off"]
+
+  create_table "people", force: :cascade do |t|
+    t.enum "mood", enum_type: "mood", default: "ok", null: false
+    t.enum "status"
+    t.enum "moods", enum_type: :mood, array: true
+  end
+sql: |
+  CREATE TYPE "mood" AS ENUM ('sad', 'ok', 'happy');
+  CREATE TYPE "status" AS ENUM ('on', 'off');
+  CREATE TABLE "people" (
+    "id" bigserial NOT NULL,
+    "mood" mood DEFAULT 'ok' NOT NULL,
+    "status" status,
+    "moods" mood[],
+    PRIMARY KEY ("id")
+  );

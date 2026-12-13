@@ -1,0 +1,41 @@
+desc: "t.references and t.belongs_to with type, index, foreign_key, polymorphic, unsigned and comment"
+to: |
+  create_table "users", force: :cascade do |t|
+  end
+
+  create_table "categories", id: :integer, force: :cascade do |t|
+  end
+
+  create_table "posts", force: :cascade do |t|
+    t.references "user", null: false, foreign_key: true
+    t.references "category", type: :integer, index: false, foreign_key: { on_delete: :nullify, on_update: :cascade }
+    t.belongs_to "author", foreign_key: { to_table: "users", name: "fk_author", on_delete: :restrict }
+    t.references "target", polymorphic: true, null: false, index: { name: "idx_target" }
+    t.references "counter", unsigned: true, comment: "c"
+  end
+sql: |
+  CREATE TABLE `categories` (
+    `id` int NOT NULL AUTO_INCREMENT,
+    PRIMARY KEY (`id`)
+  );
+  CREATE TABLE `posts` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    `user_id` bigint NOT NULL,
+    `category_id` int NULL,
+    `author_id` bigint NULL,
+    `target_type` varchar(255) NOT NULL,
+    `target_id` bigint NOT NULL,
+    `counter_id` bigint unsigned NULL COMMENT 'c',
+    PRIMARY KEY (`id`)
+  );
+  CREATE INDEX `index_posts_on_user_id` ON `posts` (`user_id`);
+  CREATE INDEX `index_posts_on_author_id` ON `posts` (`author_id`);
+  CREATE INDEX `idx_target` ON `posts` (`target_type`, `target_id`);
+  CREATE INDEX `index_posts_on_counter_id` ON `posts` (`counter_id`);
+  CREATE TABLE `users` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    PRIMARY KEY (`id`)
+  );
+  ALTER TABLE `posts` ADD CONSTRAINT `fk_rails_5b5ddfd518` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`);
+  ALTER TABLE `posts` ADD CONSTRAINT `fk_rails_9b1b26f040` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+  ALTER TABLE `posts` ADD CONSTRAINT `fk_author` FOREIGN KEY (`author_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT;

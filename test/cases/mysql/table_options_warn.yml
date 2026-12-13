@@ -1,0 +1,31 @@
+desc: "charset, collation, ENGINE and partitioning are used only on create; differences are warned about. enable_extension is ignored"
+from: |
+  create_table "a", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
+  end
+
+  create_table "b", options: "ENGINE=InnoDB", force: :cascade do |t|
+  end
+
+  create_table "c", primary_key: ["id", "d"], options: "PARTITION BY RANGE (year(d)) (PARTITION p0 VALUES LESS THAN (2025), PARTITION p1 VALUES LESS THAN MAXVALUE)", force: :cascade do |t|
+    t.bigint "id"
+    t.date "d"
+  end
+to: |
+  enable_extension "citext"
+
+  create_table "a", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+  end
+
+  create_table "b", options: "ENGINE=MyISAM", force: :cascade do |t|
+  end
+
+  create_table "c", primary_key: ["id", "d"], options: "PARTITION BY RANGE (year(d)) (PARTITION p0 VALUES LESS THAN (2024), PARTITION p1 VALUES LESS THAN MAXVALUE)", force: :cascade do |t|
+    t.bigint "id"
+    t.date "d"
+  end
+sql: ""
+warn: |
+  [WARN] enable_extension is ignored on mysql
+  [WARN] table option `collation` of `a` differs, but munagi does not change table options
+  [WARN] table option `engine` of `b` differs, but munagi does not change table options
+  [WARN] partitioning of `c` differs, but munagi does not change partitioning

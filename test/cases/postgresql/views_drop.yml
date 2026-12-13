@@ -1,0 +1,16 @@
+desc: "With --drop-table, missing views are dropped, dependent ones first"
+from: |
+  create_table "users", force: :cascade do |t|
+  end
+
+  create_view "m1", materialized: true, sql_definition: "SELECT id FROM users"
+  create_view "v1", sql_definition: "SELECT id FROM users"
+  create_view "v2", sql_definition: "SELECT id FROM v1"
+to: |
+  create_table "users", force: :cascade do |t|
+  end
+flags: [--drop-table]
+sql: |
+  DROP VIEW "v2";
+  DROP VIEW "v1";
+  DROP MATERIALIZED VIEW "m1";
