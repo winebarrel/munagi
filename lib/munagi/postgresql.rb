@@ -527,6 +527,10 @@ module Munagi
       true
     end
 
+    def supports_array_default?
+      true
+    end
+
     # Reading the schema
 
     def introspect(db)

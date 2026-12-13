@@ -706,7 +706,12 @@ module Munagi
         return Value.new("str", json_text(node, col.sql_type == "jsonb", path, n))
       end
 
-      value(node, path, n)
+      v = value(node, path, n)
+      if !v.nil? && v.kind == "array" && !@d.supports_array_default?
+        raise Error, "#{where(path, n)}: array defaults are not supported on #{@d.name}"
+      end
+
+      v
     end
 
     def json_text(node, jsonb, path, n)
