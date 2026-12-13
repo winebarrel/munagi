@@ -231,12 +231,9 @@ module Munagi
       ["ALTER TABLE #{quote(t.name)} ADD COLUMN #{column_def(c, c.collation)}"]
     end
 
+    # A difference in AUTO_INCREMENT of a key column is a primary key
+    # change, which Diff handles before this.
     def alter_column(t, current, desired)
-      if current.serial? != desired.serial? && t.primary_key.include?(desired.name) && !allow_pk_change
-        Munagi.warn("AUTO_INCREMENT of `#{t.name}.#{desired.name}` differs; use --allow-pk-change to change it")
-        return []
-      end
-
       ["ALTER TABLE #{quote(t.name)} MODIFY COLUMN #{column_def(desired, desired.collation || current.collation)}"]
     end
 
