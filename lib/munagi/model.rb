@@ -39,8 +39,11 @@ module Munagi
     end
   end
 
+  # generated is the expression of a generated column (t.virtual), which
+  # is stored when `stored`.
   class Column
-    attr_accessor :name, :sql_type, :array, :null, :default, :comment, :collation, :enum_type, :renamed_from
+    attr_accessor :name, :sql_type, :array, :null, :default, :comment, :collation, :enum_type, :renamed_from, :generated,
+                  :stored
 
     def initialize(name, sql_type)
       @name = name
@@ -52,6 +55,8 @@ module Munagi
       @default = nil
       @comment = nil
       @collation = nil
+      @generated = nil
+      @stored = false
     end
 
     def full_type
@@ -64,8 +69,10 @@ module Munagi
     end
   end
 
+  # opclasses gives a column's operator class, where it is not the default.
   class Index
-    attr_accessor :name, :table, :columns, :expression, :unique, :access_method, :where, :orders, :lengths, :index_type
+    attr_accessor :name, :table, :columns, :expression, :unique, :access_method, :where, :orders, :lengths, :index_type,
+                  :opclasses
 
     def initialize(name, table)
       @name = name
@@ -77,6 +84,7 @@ module Munagi
       @where = nil
       @orders = {}
       @lengths = {}
+      @opclasses = {}
       @index_type = nil
     end
 
@@ -91,6 +99,7 @@ module Munagi
         Util.squish_parens(@where) == Util.squish_parens(other.where) &&
         @orders == other.orders &&
         @lengths == other.lengths &&
+        @opclasses == other.opclasses &&
         @index_type == other.index_type
     end
   end
@@ -180,13 +189,19 @@ module Munagi
     end
   end
 
+  # indexes are those of a materialized view.
   class View
-    attr_accessor :name, :definition, :materialized
+    attr_accessor :name, :definition, :materialized, :indexes
 
     def initialize(name, definition, materialized)
       @name = name
       @definition = definition
       @materialized = materialized
+      @indexes = []
+    end
+
+    def index(name)
+      @indexes.find { |i| i.name == name }
     end
 
     # Whether the query names `name`, a guess at whether it uses it.
@@ -240,6 +255,7 @@ module Munagi
         i.columns = i.columns.map { |c| c == old ? new : c }
         i.orders[new] = i.orders.delete(old) if i.orders.key?(old)
         i.lengths[new] = i.lengths.delete(old) if i.lengths.key?(old)
+        i.opclasses[new] = i.opclasses.delete(old) if i.opclasses.key?(old)
       end
       @foreign_keys.each do |fk|
         fk.columns = fk.columns.map { |c| c == old ? new : c } if fk.from_table == table

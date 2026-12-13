@@ -1,0 +1,4 @@
+desc: "E-commerce platform for creators"
+repo: antiwork/gumroad
+ref: c34da041e852f235541b33f5c34325911c4d8e6d
+adapter: mysql

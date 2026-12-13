@@ -114,9 +114,11 @@ module Munagi
     def finish
       @pending_indexes.each do |idx|
         t = @schema.tables[idx.table]
-        raise Error, "add_index: table `#{idx.table}` is not defined" if t.nil?
-
-        add_index_to(t, idx)
+        if t.nil?
+          add_view_index(idx)
+        else
+          add_index_to(t, idx)
+        end
       end
       @pending_constraints.each do |c|
         t = @schema.tables[c.table]
@@ -403,6 +405,8 @@ module Munagi
             add_column_to(table, col, path, n)
             column_index(table, col, opts, path, n)
           end
+        when "virtual"
+          virtual_columns(table, args, opts, path, n)
         when "column"
           name = arg_str(path, n, args[0], "column name")
           type = arg_str(path, n, args[1], "column type")
@@ -428,6 +432,31 @@ module Munagi
       end
     end
 
+    # t.virtual "name", type: :string, as: "expression", stored: true
+    def virtual_columns(table, args, opts, path, n)
+      raise Error, "#{where(path, n)}: column name is missing" if args.empty?
+
+      opts.warn_unknown(COLUMN_OPTIONS + %w[type as stored])
+      type = opts.str("type")
+      raise Error, "#{where(path, n)}: a virtual column needs `type`" if type.nil?
+
+      expression = opts.str("as")
+      raise Error, "#{where(path, n)}: a virtual column needs `as`" if expression.nil?
+
+      args.each do |a|
+        name = arg_str(path, n, a, "column name")
+        col = if @d.column_types.include?(type)
+                build_column(name, type, opts, path, n)
+              else
+                build_raw_column(name, type, opts, path, n)
+              end
+        col.generated = expression
+        col.stored = opts.bool("stored", false)
+        add_column_to(table, col, path, n)
+        column_index(table, col, opts, path, n)
+      end
+    end
+
     def add_column_to(table, col, path, n)
       raise Error, "#{where(path, n)}: column `#{col.name}` of `#{table.name}` is already defined" unless table.column(col.name).nil?
 
@@ -438,6 +467,16 @@ module Munagi
       raise Error, "index `#{idx.name}` of `#{table.name}` is already defined" unless table.index(idx.name).nil?
 
       table.indexes << idx
+    end
+
+    # add_index on a materialized view, as Rails writes it after the view.
+    def add_view_index(idx)
+      v = @schema.views[idx.table]
+      raise Error, "add_index: table `#{idx.table}` is not defined" if v.nil?
+      raise Error, "add_index: `#{idx.table}` is a view; only materialized views have indexes" unless v.materialized
+      raise Error, "index `#{idx.name}` of `#{v.name}` is already defined" unless v.index(idx.name).nil?
+
+      v.indexes << idx
     end
 
     def add_constraint_to(table, con)
@@ -574,7 +613,65 @@ module Munagi
       col.comment = opts.str("comment")
       col.collation = opts.str("collation")
       col.renamed_from = opts.str("renamed_from")
-      col.default = value(opts.node("default"), path, n) if opts.has?("default")
+      col.default = default_value(col, opts.node("default"), path, n) if opts.has?("default")
+    end
+
+    # Rails writes the default of a json or jsonb column as a Ruby hash or
+    # array, such as `default: {}`. It is kept as JSON text in the layout
+    # the database prints it in: jsonb orders the keys of an object by
+    # length, then bytes.
+    def default_value(col, node, path, n)
+      if %w[json jsonb].include?(col.sql_type) && !col.array && %w[hash array].include?(node.kind)
+        return Value.new("str", json_text(node, col.sql_type == "jsonb", path, n))
+      end
+
+      value(node, path, n)
+    end
+
+    def json_text(node, jsonb, path, n)
+      case node.kind
+      when "str", "sym" then json_string(node.text)
+      when "int", "float" then node.text
+      when "kw" then node.text == "nil" ? "null" : node.text
+      when "array" then "[" + node.children.map { |c| json_text(c, jsonb, path, n) }.join(", ") + "]"
+      when "hash"
+        keys = []
+        values = []
+        i = 0
+        while i < node.children.length
+          k = node.children[i]
+          raise Error, "#{where(path, n)}: a JSON object key must be a string" unless k.literal?
+
+          keys << k.text
+          values << json_text(node.children[i + 1], jsonb, path, n)
+          i += 2
+        end
+        order = (0...keys.length).to_a
+        order = order.sort { |a, b| jsonb_key_cmp(keys[a], keys[b]) } if jsonb
+        "{" + order.map { |j| json_string(keys[j]) + ": " + values[j] }.join(", ") + "}"
+      else
+        raise Error, "#{where(path, n)}: unsupported JSON default: #{node.describe}"
+      end
+    end
+
+    def jsonb_key_cmp(a, b)
+      a.bytesize == b.bytesize ? a <=> b : a.bytesize <=> b.bytesize
+    end
+
+    def json_string(s)
+      out = +"\""
+      s.each_char do |c|
+        out << case c
+               when "\"" then "\\\""
+               when "\\" then "\\\\"
+               when "\n" then "\\n"
+               when "\t" then "\\t"
+               when "\r" then "\\r"
+               else c
+               end
+      end
+      out << "\""
+      out
     end
 
     def value(node, path, n)
@@ -647,7 +744,9 @@ module Munagi
     end
 
     def build_index(table, cols, opts, path, n)
-      opts.warn_unknown(%w[name unique using where order length type])
+      allowed = %w[name unique using where order length type]
+      allowed << "opclass" if @d.supports_opclass?
+      opts.warn_unknown(allowed)
       raise Error, "#{where(path, n)}: index columns are missing" if cols.nil?
 
       columns = []
@@ -689,6 +788,8 @@ module Munagi
         end
       end
 
+      index_opclasses(idx, opts.node("opclass"), path, n)
+
       order = opts.node("order")
       unless order.nil?
         if order.literal?
@@ -702,6 +803,20 @@ module Munagi
         end
       end
       idx
+    end
+
+    # opclass: :name for every column, or opclass: { column: :name }.
+    def index_opclasses(idx, node, path, n)
+      return if node.nil? || !@d.supports_opclass?
+
+      if node.literal?
+        idx.columns.each { |c| idx.opclasses[c] = node.text }
+      elsif node.kind == "hash"
+        oo = Opts.new(where(path, n), node)
+        oo.each_key { |k| idx.opclasses[k] = oo.str(k) || "" }
+      else
+        raise Error, "#{where(path, n)}: `opclass` must be a symbol or a hash"
+      end
     end
 
     def add_index(n, path)

@@ -1,0 +1,12 @@
+desc: "A generation expression in the layout of PostgreSQL before 16, with more parentheses, is the same: the database prints it again to compare"
+from: |
+  create_table "accounts", force: :cascade do |t|
+    t.string "kind"
+    t.virtual "classification", type: :string, as: "CASE WHEN kind::text = ANY (ARRAY['Loan'::character varying, 'Card'::character varying]::text[]) THEN 'liability'::text ELSE 'asset'::text END", stored: true
+  end
+to: |
+  create_table "accounts", force: :cascade do |t|
+    t.string "kind"
+    t.virtual "classification", type: :string, as: "\nCASE\n    WHEN ((kind)::text = ANY ((ARRAY['Loan'::character varying, 'Card'::character varying])::text[])) THEN 'liability'::text\n    ELSE 'asset'::text\nEND", stored: true
+  end
+database_sql: ""

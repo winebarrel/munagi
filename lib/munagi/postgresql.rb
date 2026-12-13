@@ -25,7 +25,9 @@ module Munagi
     }.freeze
 
     ACTIONS = { "CASCADE" => "cascade", "SET NULL" => "nullify", "RESTRICT" => "restrict" }.freeze
-    TYPES = (COMMON_TYPES + %w[timestamptz bit bit_varying serial bigserial] + SAME_NAME).uniq.freeze
+    # pgvector's types, with the dimensions in limit.
+    VECTOR_TYPES = %w[vector halfvec sparsevec].freeze
+    TYPES = (COMMON_TYPES + %w[timestamptz bit bit_varying serial bigserial] + SAME_NAME + VECTOR_TYPES).uniq.freeze
 
     def name
       "postgresql"
@@ -82,6 +84,8 @@ module Munagi
         "bit(#{limit || 1})"
       when "bit_varying"
         limit ? "bit varying(#{limit})" : "bit varying"
+      when "vector", "halfvec", "sparsevec"
+        limit ? "#{spec.type}(#{limit})" : spec.type
       else
         return spec.type if SAME_NAME.include?(spec.type)
 
@@ -146,6 +150,9 @@ module Munagi
       if (m = s.match(/\Abit varying\((\d+)\)\z/))
         return DumpType.new("bit_varying", ["limit: #{m[1]}"])
       end
+      if (m = s.match(/\A(vector|halfvec|sparsevec)(\((\d+)\))?\z/))
+        return DumpType.new(m[1], m[3] ? ["limit: #{m[3]}"] : [])
+      end
 
       if (m = s.match(/\A(timestamp|time)(\((\d+)\))? (with|without) time zone\z/))
         if m[1] == "time"
@@ -192,8 +199,12 @@ module Munagi
 
     # DDL
 
+    # "schema.name" creates the extension in that schema, as Rails does.
     def create_extension(name)
-      ["CREATE EXTENSION IF NOT EXISTS #{quote(name)}"]
+      parts = name.split(".")
+      sql = "CREATE EXTENSION IF NOT EXISTS #{quote(parts.last)}"
+      sql += " SCHEMA #{quote(parts.first)}" if parts.length > 1
+      [sql]
     end
 
     # The type as format_type() prints it: quoted only when it has to be.
@@ -229,6 +240,7 @@ module Munagi
     def column_def(c)
       s = "#{quote(c.name)} #{column_type(c)}"
       d = c.default
+      s += " GENERATED ALWAYS AS (#{c.generated})#{" STORED" if c.stored}" unless c.generated.nil?
       s += " DEFAULT #{value_sql(d)}" if !d.nil? && !d.serial?
       s += " NOT NULL" unless c.null
       s
@@ -290,7 +302,11 @@ module Munagi
 
     def create_index(i)
       cols = if i.expression.nil?
-               i.columns.map { |c| i.orders[c] == "desc" ? "#{quote(c)} DESC" : quote(c) }.join(", ")
+               i.columns.map do |c|
+                 s = quote(c)
+                 s += " #{i.opclasses[c]}" if i.opclasses.key?(c)
+                 i.orders[c] == "desc" ? "#{s} DESC" : s
+               end.join(", ")
              else
                i.expression
              end
@@ -320,6 +336,55 @@ module Munagi
 
     def create_view(v)
       ["CREATE #{"MATERIALIZED " if v.materialized}VIEW #{quote(v.name)} AS\n#{v.definition}"]
+    end
+
+    # pg_get_viewdef() and pg_get_expr() print in a layout that differs
+    # between versions: before 16 they add parentheses. What looks changed
+    # is made again in a transaction that is rolled back, and printed again;
+    # when that is what the database has, it is the same. When it cannot be
+    # made, as when a view uses a new table, it is left as it is.
+    def normalize(db, current, dsl)
+      dsl.views.each_key do |n|
+        v = dsl.views[n]
+        cur = current.views[n]
+        next if cur.nil? || cur.same?(v)
+
+        d = rolled_back(db, ["CREATE TEMPORARY VIEW munagi_normalized AS\n#{v.definition}"],
+                        "SELECT pg_get_viewdef('munagi_normalized'::regclass, true) AS def")
+        v.definition = cur.definition if !d.nil? && Util.squish(Util.strip_sql(d)).downcase == Util.squish(cur.definition).downcase
+      end
+      dsl.tables.each_key do |n|
+        cur = current.tables[n]
+        dsl.tables[n].columns.each { |c| normalize_generated(db, cur, c) } unless cur.nil?
+      end
+    end
+
+    def normalize_generated(db, table, c)
+      old = table.column(c.name)
+      return if old.nil? || old.generated.nil? || c.generated.nil? || same_generated?(old, c)
+
+      d = rolled_back(db, ["CREATE TEMPORARY TABLE munagi_normalized (LIKE #{quote(table.name)})",
+                           "ALTER TABLE munagi_normalized ADD COLUMN munagi_generated #{old.full_type} " \
+                           "GENERATED ALWAYS AS (#{c.generated}) STORED"], <<~SQL)
+                             SELECT pg_get_expr(d.adbin, d.adrelid) AS def
+                             FROM pg_attrdef d
+                             JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum
+                             WHERE d.adrelid = 'munagi_normalized'::regclass AND a.attname = 'munagi_generated'
+                           SQL
+      c.generated = old.generated if !d.nil? && Util.squish_parens(d).downcase == Util.squish_parens(old.generated).downcase
+    end
+
+    # Run the statements and the query in a transaction that is rolled
+    # back. The first column of the query's first row, or nil on an error.
+    def rolled_back(db, sqls, query)
+      db.exec("BEGIN")
+      sqls.each { |s| db.exec(s) }
+      rows = db.query(query)
+      rows.empty? ? nil : rows[0].str("def")
+    rescue Error
+      nil
+    ensure
+      db.exec("ROLLBACK")
     end
 
     def supports_constraint?(_kind)
@@ -395,7 +460,21 @@ module Munagi
     end
 
     def index_options(i)
-      i.access_method == "btree" ? [] : ["using: :#{i.access_method}"]
+      opts = []
+      unless i.opclasses.empty?
+        ops = i.opclasses.values.uniq
+        opts << if ops.length == 1 && i.opclasses.length == i.columns.length
+                  "opclass: :#{ops[0]}"
+                else
+                  "opclass: { " + i.opclasses.keys.map { |k| "#{Util.symbol_key(k)}: :#{i.opclasses[k]}" }.join(", ") + " }"
+                end
+      end
+      opts << "using: :#{i.access_method}" unless i.access_method == "btree"
+      opts
+    end
+
+    def supports_opclass?
+      true
     end
 
     # Reading the schema
@@ -409,11 +488,11 @@ module Munagi
       load_tables(db, schema)
       load_columns(db, schema)
       load_primary_keys(db, schema)
+      load_views(db, schema)
       load_indexes(db, schema)
       load_foreign_keys(db, schema)
       load_check_constraints(db, schema)
       load_unique_and_exclusion_constraints(db, schema)
-      load_views(db, schema)
       schema
     end
 
@@ -466,7 +545,7 @@ module Munagi
                (SELECT et.typname FROM pg_type et
                 WHERE et.oid = CASE WHEN t.typcategory = 'A' THEN t.typelem ELSE a.atttypid END
                   AND et.typtype = 'e') AS enum_type,
-               a.attnotnull, a.attidentity,
+               a.attnotnull, a.attidentity, a.attgenerated,
                pg_get_expr(d.adbin, d.adrelid) AS default,
                col_description(a.attrelid, a.attnum) AS comment
         FROM pg_attribute a
@@ -486,11 +565,17 @@ module Munagi
         col.enum_type = r["enum_type"]
         col.null = r.str("attnotnull") != "t"
         col.comment = r["comment"]
-        col.default = if r.str("attidentity") == ""
-                        parse_default(r["default"], is_array)
-                      else
-                        Value.new("serial", "")
-                      end
+        # attgenerated is s for a stored generated column and v for a virtual
+        # one; pg_attrdef has its expression.
+        gen = r.str("attgenerated")
+        if %w[s v].include?(gen)
+          col.generated = r.str("default")
+          col.stored = gen == "s"
+        elsif r.str("attidentity") == ""
+          col.default = parse_default(r["default"], is_array)
+        else
+          col.default = Value.new("serial", "")
+        end
         t.columns << col
       end
     end
@@ -588,12 +673,16 @@ module Munagi
           )
         ORDER BY c.relname, ic.relname
       SQL
-        t = schema.tables[r.str("relname")]
-        next if t.nil?
+        rel = r.str("relname")
+        t = schema.tables[rel]
+        v = schema.views[rel]
+        next if t.nil? && v.nil?
 
-        idx = parse_index(r.str("name"), t.name, r.str("def"))
+        idx = parse_index(r.str("name"), rel, r.str("def"))
         if idx.nil?
-          Munagi.warn("cannot parse index `#{r.str("name")}` of `#{t.name}`: #{r.str("def")}")
+          Munagi.warn("cannot parse index `#{r.str("name")}` of `#{rel}`: #{r.str("def")}")
+        elsif t.nil?
+          v.indexes << idx
         else
           t.indexes << idx
         end
@@ -628,19 +717,24 @@ module Munagi
       simple = true
       cols = []
       Util.split_top(list).each do |elem|
-        em = elem.match(/\A("(?:[^"]|"")+"|\w+)( DESC)?\z/)
+        # pg_get_indexdef() gives an operator class that is not the default.
+        em = elem.match(/\A("(?:[^"]|"")+"|\w+)( [\w.]+)?( DESC)?\z/)
         if em.nil?
           simple = false
           break
         end
         c = Util.unquote_ident(em[1])
         cols << c
-        idx.orders[c] = "desc" unless em[2].nil?
+        op = em[2].nil? ? "" : em[2].strip
+        desc = !em[3].nil? || op == "DESC"
+        idx.opclasses[c] = op unless op.empty? || op == "DESC"
+        idx.orders[c] = "desc" if desc
       end
       if simple
         idx.columns = cols
       else
         idx.orders = {}
+        idx.opclasses = {}
         idx.expression = list
       end
       idx

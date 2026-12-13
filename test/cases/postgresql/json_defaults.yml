@@ -1,0 +1,19 @@
+desc: "Rails writes the default of a json or jsonb column as a Ruby hash or array. It is JSON text, in the layout the database prints: jsonb orders keys by length, then bytes"
+to: |
+  create_table "settings", force: :cascade do |t|
+    t.jsonb "empty_object", default: {}, null: false
+    t.jsonb "empty_array", default: []
+    t.jsonb "object", default: { "zz" => 1, "a" => [true, nil, 1.5], b: "x\"y" }
+    t.json "plain", default: { "zz" => 1, "a" => {} }
+    t.jsonb "texts", default: ["{}"], array: true
+  end
+sql: |
+  CREATE TABLE "settings" (
+    "id" bigserial NOT NULL,
+    "empty_object" jsonb DEFAULT '{}' NOT NULL,
+    "empty_array" jsonb DEFAULT '[]',
+    "object" jsonb DEFAULT '{"a": [true, null, 1.5], "b": "x\"y", "zz": 1}',
+    "plain" json DEFAULT '{"zz": 1, "a": {}}',
+    "texts" jsonb[] DEFAULT '{"{}"}',
+    PRIMARY KEY ("id")
+  );

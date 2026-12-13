@@ -34,7 +34,8 @@ jobs:
 
   # One job for each supported major version (see endoflife.date). The job
   # with the newest of both also measures coverage. A service whose image is
-  # empty is not started.
+  # empty is not started. The PostgreSQL image is the official one with
+  # pgvector added.
   test-db:
     name: test (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -54,7 +55,7 @@ jobs:
           - { name: postgresql 19 and mysql 26.10, postgresql: "19", mysql: "26.10", coverage: true }
     services:
       postgres:
-        image: ${{ matrix.postgresql && format('postgres:{0}', matrix.postgresql) || '' }}
+        image: ${{ matrix.postgresql && format('pgvector/pgvector:pg{0}', matrix.postgresql) || '' }}
         env:
           POSTGRES_PASSWORD: pass
         ports:
@@ -113,6 +114,9 @@ jobs:
 
       - name: Test
         run: make test SPINEL_DIR="$PWD/spinel"
+
+      - name: Test with the schemas of open source applications
+        run: make test-oss SPINEL_DIR="$PWD/spinel"
 
       - name: Test with coverage
         if: matrix.coverage

@@ -1,0 +1,23 @@
+desc: "t.virtual makes a generated column, virtual or stored. A changed expression drops the column and adds it again, with the indexes on it"
+from: |
+  create_table "messages", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.text "message"
+    t.string "slug"
+    t.virtual "has_message", type: :boolean, null: false, as: "if((`message` is null),false,true)", stored: true
+    t.index ["has_message", "slug"], name: "index_messages_on_has_message_and_slug"
+  end
+to: |
+  create_table "messages", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.text "message"
+    t.string "slug"
+    t.virtual "has_message", type: :boolean, null: false, as: "if((`message` is null),true,false)", stored: true
+    t.virtual "root_marker", type: :boolean, as: "(case when (`slug` = _utf8mb4'root') then 1 end)"
+    t.index ["has_message", "slug"], name: "index_messages_on_has_message_and_slug"
+  end
+sql: |
+  DROP INDEX `index_messages_on_has_message_and_slug` ON `messages`;
+  ALTER TABLE `messages` DROP COLUMN `has_message`;
+  ALTER TABLE `messages` ADD COLUMN `has_message` tinyint(1) GENERATED ALWAYS AS (if((`message` is null),true,false)) STORED NOT NULL;
+  ALTER TABLE `messages` ADD COLUMN `root_marker` tinyint(1) GENERATED ALWAYS AS ((case when (`slug` = _utf8mb4'root') then 1 end)) VIRTUAL NULL;
+  CREATE INDEX `index_messages_on_has_message_and_slug` ON `messages` (`has_message`, `slug`);
+exported: true

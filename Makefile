@@ -7,7 +7,7 @@ CC         ?= cc
 SRCS = munagi.rb $(wildcard lib/munagi/*.rb)
 OBJS = build/schemafile.o build/db.o
 
-.PHONY: all clean test coverage
+.PHONY: all clean test test-oss coverage
 
 all: munagi
 
@@ -24,6 +24,10 @@ munagi: $(SRCS) $(OBJS)
 
 test: munagi
 	./test/run.rb
+
+# Downloads the db/schema.rb of the applications in test/oss.
+test-oss: munagi
+	./test/oss.rb
 
 clean:
 	rm -rf build munagi munagi-cov
