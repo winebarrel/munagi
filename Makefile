@@ -7,7 +7,7 @@ CC         ?= cc
 SRCS = munagi.rb $(wildcard lib/munagi/*.rb)
 OBJS = build/schemafile.o build/db.o
 
-.PHONY: all clean test
+.PHONY: all clean test coverage
 
 all: munagi
 
@@ -26,4 +26,33 @@ test: munagi
 	./test/run.sh
 
 clean:
-	rm -rf build munagi
+	rm -rf build munagi munagi-cov
+
+# Coverage build: compile the C that Spinel generates with --coverage. The
+# #line directives that -g adds map the counts back to the Ruby sources.
+COV_DIR  = build/cov
+COV_OBJS = $(COV_DIR)/munagi.o $(COV_DIR)/schemafile.o $(COV_DIR)/db.o
+
+$(COV_DIR)/schemafile.o: ext/schemafile.c
+	@mkdir -p $(COV_DIR)
+	$(CC) -O0 --coverage -I$(PRISM_INC) -c $< -o $@
+
+$(COV_DIR)/db.o: ext/db.c
+	@mkdir -p $(COV_DIR)
+	$(CC) -O0 --coverage -c $< -o $@
+
+$(COV_DIR)/munagi.o: $(SRCS)
+	@mkdir -p $(COV_DIR)
+	$(SPINEL) munagi.rb -c -g --force -o $(COV_DIR)/munagi.c
+	$(CC) -O0 -w --coverage $$($(SPINEL) munagi.rb --print-build | \
+	  awk '$$1 == "cflag" || $$1 == "define" { print $$2 } $$1 == "include" { print "-I" $$2 }') \
+	  -c $(COV_DIR)/munagi.c -o $@
+
+munagi-cov: $(COV_OBJS)
+	$(CC) --coverage -o $@ $(COV_OBJS) $(PRISM_LIB) \
+	  $$($(SPINEL) munagi.rb --print-build | awk '$$1 == "runtime" || $$1 == "lib" { print $$2 }') -ldl
+
+coverage: munagi-cov
+	rm -f $(COV_DIR)/*.gcda
+	MUNAGI=./munagi-cov ./test/run.sh
+	./test/gcov.sh $(COV_DIR)

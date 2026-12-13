@@ -7,7 +7,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-M=./munagi
+M=${MUNAGI:-./munagi}
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 failed=0
@@ -60,37 +60,37 @@ run_tests() {
 
   for f in basic.schema changed.schema rails_schema.rb; do
     reset_db
-    $M apply -c "$URL" -f "$dir/$f" --drop-table >/dev/null
-    check "$f: apply is idempotent" "$(last_line $M apply -c "$URL" -f "$dir/$f" --drop-table --dry-run)" "No change"
-    $M export -c "$URL" -o "$TMP/exported" >/dev/null
-    check "$f: export round-trips" "$(last_line $M apply -c "$URL" -f "$TMP/exported" --dry-run)" "No change"
+    "$M" apply -c "$URL" -f "$dir/$f" --drop-table >/dev/null
+    check "$f: apply is idempotent" "$(last_line "$M" apply -c "$URL" -f "$dir/$f" --drop-table --dry-run)" "No change"
+    "$M" export -c "$URL" -o "$TMP/exported" >/dev/null
+    check "$f: export round-trips" "$(last_line "$M" apply -c "$URL" -f "$TMP/exported" --dry-run)" "No change"
   done
 
   reset_db
-  $M apply -c "$URL" -f "$dir/basic.schema" >/dev/null
-  $M apply -c "$URL" -f "$dir/changed.schema" --drop-table >/dev/null
-  check "basic -> changed" "$(last_line $M apply -c "$URL" -f "$dir/changed.schema" --drop-table --dry-run)" "No change"
+  "$M" apply -c "$URL" -f "$dir/basic.schema" >/dev/null
+  "$M" apply -c "$URL" -f "$dir/changed.schema" --drop-table >/dev/null
+  check "basic -> changed" "$(last_line "$M" apply -c "$URL" -f "$dir/changed.schema" --drop-table --dry-run)" "No change"
   set +e
-  $M diff -c "$URL" "$dir/changed.schema" "$dir/basic.schema" >/dev/null
+  "$M" diff -c "$URL" "$dir/changed.schema" "$dir/basic.schema" >/dev/null
   check "diff exits 1 on difference" "$?" "1"
-  $M diff -c "$URL" "$dir/basic.schema" "$dir/basic.schema" >/dev/null
+  "$M" diff -c "$URL" "$dir/basic.schema" "$dir/basic.schema" >/dev/null
   check "diff exits 0 without difference" "$?" "0"
   set -e
 
   reset_db
   load_sql "$dir/tables.sql"
-  $M export -c "$URL" -o "$TMP/tables" >/dev/null
-  check "existing tables round-trip" "$(last_line $M apply -c "$URL" -f "$TMP/tables" --dry-run)" "No change"
+  "$M" export -c "$URL" -o "$TMP/tables" >/dev/null
+  check "existing tables round-trip" "$(last_line "$M" apply -c "$URL" -f "$TMP/tables" --dry-run)" "No change"
   rm -rf "$TMP/split"
   mkdir -p "$TMP/split"
-  $M export -c "$URL" --split -o "$TMP/split/Schemafile" >/dev/null
-  check "split export round-trips" "$(last_line $M apply -c "$URL" -f "$TMP/split/Schemafile" --dry-run)" "No change"
+  "$M" export -c "$URL" --split -o "$TMP/split/Schemafile" >/dev/null
+  check "split export round-trips" "$(last_line "$M" apply -c "$URL" -f "$TMP/split/Schemafile" --dry-run)" "No change"
 }
 
 # Schemafile errors are reported before connecting, so these need no server.
 error_of() {
   printf '%b' "$1" >"$TMP/bad.schema"
-  $M apply -c postgres://127.0.0.1:1/none -f "$TMP/bad.schema" 2>&1 >/dev/null | head -n 1
+  "$M" apply -c postgres://127.0.0.1:1/none -f "$TMP/bad.schema" 2>&1 >/dev/null | head -n 1
 }
 
 ADAPTER=dsl

@@ -1,6 +1,7 @@
 # munagi
 
 [![CI](https://github.com/winebarrel/munagi/actions/workflows/ci.yml/badge.svg)](https://github.com/winebarrel/munagi/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/winebarrel/munagi/graph/badge.svg)](https://codecov.io/gh/winebarrel/munagi)
 
 munagi is a schema management tool for PostgreSQL and MySQL in the style of [Ridgepole](https://github.com/ridgepole/ridgepole). It is compiled to a native binary with [Spinel](https://github.com/matz/spinel), so it needs neither Ruby nor Rails at run time.
 
@@ -102,3 +103,5 @@ MUNAGI_TEST_PG_URL=postgres://postgres:pass@127.0.0.1:5432/munagi_test \
 MUNAGI_TEST_MYSQL_URL=mysql2://root:pass@127.0.0.1:3306/munagi_test \
 make test
 ```
+
+`make coverage` runs the same tests with a binary built with `--coverage` and writes .gcov files for munagi's sources to `build/cov/gcov`. Spinel's `#line` directives map the counts to the Ruby lines; the counts are approximate, since one line of Ruby may become one C expression with several branches.
