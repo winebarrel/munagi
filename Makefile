@@ -7,7 +7,7 @@ CC         ?= cc
 SRCS = munagi.rb $(wildcard lib/munagi/*.rb)
 OBJS = build/schemafile.o build/db.o
 
-.PHONY: all clean test test-oss coverage
+.PHONY: all clean test test-oss coverage demo
 
 all: munagi
 
@@ -31,6 +31,10 @@ test-oss: munagi
 
 clean:
 	rm -rf build munagi munagi-cov
+
+# Records demo.gif and demo.mp4 for the README with vhs. See demo.tape.
+demo: munagi
+	vhs demo.tape
 
 # Coverage build: compile the C that Spinel generates with --coverage. The
 # #line directives that -g adds map the counts back to the Ruby sources.
