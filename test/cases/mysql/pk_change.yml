@@ -1,0 +1,39 @@
+desc: "With --allow-pk-change, the key columns are modified, or the key is dropped and added in one statement"
+from: |
+  create_table "a", force: :cascade do |t|
+    t.string "name"
+  end
+
+  create_table "b", primary_key: ["x", "y"], force: :cascade do |t|
+    t.integer "x"
+    t.integer "y"
+  end
+
+  create_table "c", force: :cascade do |t|
+  end
+
+  create_table "d", id: false, force: :cascade do |t|
+    t.integer "k", null: false
+  end
+to: |
+  create_table "a", id: :integer, force: :cascade do |t|
+    t.string "name"
+  end
+
+  create_table "b", primary_key: ["x"], force: :cascade do |t|
+    t.integer "x"
+    t.integer "y", null: false
+  end
+
+  create_table "c", id: :bigint, default: 0, force: :cascade do |t|
+  end
+
+  create_table "d", primary_key: "k", id: false, force: :cascade do |t|
+    t.integer "k"
+  end
+flags: [--allow-pk-change]
+sql: |
+  ALTER TABLE `a` MODIFY COLUMN `id` int NOT NULL AUTO_INCREMENT;
+  ALTER TABLE `b` DROP PRIMARY KEY, ADD PRIMARY KEY (`x`);
+  ALTER TABLE `c` MODIFY COLUMN `id` bigint NOT NULL DEFAULT 0;
+  ALTER TABLE `d` ADD PRIMARY KEY (`k`);

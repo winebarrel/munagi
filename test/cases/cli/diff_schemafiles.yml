@@ -1,0 +1,38 @@
+desc: "diff prints the SQL that turns SRC1 into SRC2 and exits with 1; the same Schemafile gives nothing and 0; --drop-table and --tables apply"
+files:
+  a.schema: |
+    create_table "t", force: :cascade do |t|
+    end
+
+    create_table "u", force: :cascade do |t|
+    end
+  b.schema: |
+    create_table "t", force: :cascade do |t|
+      t.string "name"
+    end
+steps:
+  - run: diff -c postgres://127.0.0.1:1/none a.schema b.schema
+    status: 1
+    stdout: |
+      ALTER TABLE "t" ADD COLUMN "name" character varying;
+    stderr: ""
+  - run: diff -c postgres://127.0.0.1:1/none --drop-table a.schema b.schema
+    status: 1
+    stdout: |
+      ALTER TABLE "t" ADD COLUMN "name" character varying;
+      DROP TABLE "u";
+    stderr: ""
+  - run: diff -c postgres://127.0.0.1:1/none a.schema a.schema
+    status: 0
+    stdout: ""
+    stderr: ""
+  - run: diff -c postgres://127.0.0.1:1/none --drop-table -t t a.schema b.schema
+    status: 1
+    stdout: |
+      ALTER TABLE "t" ADD COLUMN "name" character varying;
+    stderr: ""
+  - run: "diff -c postgres://127.0.0.1:1/none --drop-table --ignore-tables '^t$,x' a.schema b.schema"
+    status: 1
+    stdout: |
+      DROP TABLE "u";
+    stderr: ""

@@ -1,0 +1,64 @@
+desc: "-t and --ignore-tables limit apply, export and diff to some tables and views, also with --drop-table"
+files:
+  Schemafile: |
+    create_table "keep_me", force: :cascade do |t|
+      t.string "name"
+    end
+  before.schema: |
+    create_table "keep_me", force: :cascade do |t|
+    end
+
+    create_table "skip_me", force: :cascade do |t|
+    end
+
+    create_view "keep_me_ids", sql_definition: "SELECT id FROM keep_me"
+steps:
+  - run: apply -c $URL -f before.schema
+    status: 0
+    stdout: |
+      Apply `before.schema`
+      CREATE TABLE "keep_me" (
+        "id" bigserial NOT NULL,
+        PRIMARY KEY ("id")
+      );
+      CREATE TABLE "skip_me" (
+        "id" bigserial NOT NULL,
+        PRIMARY KEY ("id")
+      );
+      CREATE VIEW "keep_me_ids" AS
+      SELECT id FROM keep_me;
+    stderr: ""
+  - run: apply -c $URL --drop-table -t keep_me --dry-run
+    status: 0
+    stdout: |
+      Apply `Schemafile` (dry-run)
+      ALTER TABLE "keep_me" ADD COLUMN "name" character varying;
+    stderr: ""
+  - run: "apply -c $URL --drop-table --ignore-tables ^skip --dry-run"
+    status: 0
+    stdout: |
+      Apply `Schemafile` (dry-run)
+      DROP VIEW "keep_me_ids";
+      ALTER TABLE "keep_me" ADD COLUMN "name" character varying;
+    stderr: ""
+  - run: apply -c $URL --drop-table --dry-run
+    status: 0
+    stdout: |
+      Apply `Schemafile` (dry-run)
+      DROP VIEW "keep_me_ids";
+      ALTER TABLE "keep_me" ADD COLUMN "name" character varying;
+      DROP TABLE "skip_me";
+    stderr: ""
+  - run: export -c $URL -t skip_me
+    status: 0
+    stdout: |
+      enable_extension "plpgsql"
+
+      create_table "skip_me", force: :cascade do |t|
+      end
+    stderr: ""
+  - run: diff --drop-table -t skip_me $URL Schemafile
+    status: 1
+    stdout: |
+      DROP TABLE "skip_me";
+    stderr: ""

@@ -1,0 +1,40 @@
+desc: "t.index, add_index and column index: with name, unique, where, order, using and expressions"
+to: |
+  create_table "docs", force: :cascade do |t|
+    t.string "title", index: true
+    t.string "slug", index: { unique: true }
+    t.string "lang"
+    t.integer "rank"
+    t.jsonb "meta"
+    t.datetime "deleted_at"
+    t.index "lang"
+    t.index ["lang", "rank"], name: "idx_lang_rank", order: { rank: :desc }
+    t.index ["rank"], name: "idx_rank_desc", order: :desc
+    t.index ["title"], name: "idx_live_title", unique: true, where: "deleted_at IS NULL"
+    t.index ["meta"], name: "idx_meta", using: :gin
+    t.index "lower((title)::text)", name: "idx_lower_title"
+  end
+
+  add_index "docs", ["slug", "lang"], name: "idx_slug_lang"
+  add_index "docs", "rank", unique: true, where: "rank > 0"
+sql: |
+  CREATE TABLE "docs" (
+    "id" bigserial NOT NULL,
+    "title" character varying,
+    "slug" character varying,
+    "lang" character varying,
+    "rank" integer,
+    "meta" jsonb,
+    "deleted_at" timestamp(6) without time zone,
+    PRIMARY KEY ("id")
+  );
+  CREATE INDEX "index_docs_on_title" ON "docs" USING btree ("title");
+  CREATE UNIQUE INDEX "index_docs_on_slug" ON "docs" USING btree ("slug");
+  CREATE INDEX "index_docs_on_lang" ON "docs" USING btree ("lang");
+  CREATE INDEX "idx_lang_rank" ON "docs" USING btree ("lang", "rank" DESC);
+  CREATE INDEX "idx_rank_desc" ON "docs" USING btree ("rank" DESC);
+  CREATE UNIQUE INDEX "idx_live_title" ON "docs" USING btree ("title") WHERE deleted_at IS NULL;
+  CREATE INDEX "idx_meta" ON "docs" USING gin ("meta");
+  CREATE INDEX "idx_lower_title" ON "docs" USING btree (lower((title)::text));
+  CREATE INDEX "idx_slug_lang" ON "docs" USING btree ("slug", "lang");
+  CREATE UNIQUE INDEX "index_docs_on_rank" ON "docs" USING btree ("rank") WHERE rank > 0;

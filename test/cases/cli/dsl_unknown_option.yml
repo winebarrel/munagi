@@ -1,0 +1,10 @@
+desc: "Unknown options are warned about, and the apply goes on to connect"
+files:
+  Schemafile: |
+    create_table "a", foo: 1 do |t|
+    end
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr_match: "\\A\\[WARN\\] Schemafile:1: option `foo` is not supported and ignored\\n\\[ERROR\\] "

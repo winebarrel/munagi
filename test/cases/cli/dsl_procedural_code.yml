@@ -1,0 +1,12 @@
+desc: "Procedural code is rejected"
+files:
+  Schemafile: |
+    create_table "a" do |t|
+    end
+    [1].each { |i| foo }
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:3: unsupported syntax: `each`

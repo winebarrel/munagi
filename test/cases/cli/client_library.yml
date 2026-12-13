@@ -1,0 +1,12 @@
+desc: "MUNAGI_LIBPQ and MUNAGI_LIBMYSQLCLIENT name the client library"
+steps:
+  - run: export -c postgres://127.0.0.1:1/none
+    env: 
+      MUNAGI_LIBPQ: /nonexistent/libpq.so
+    status: 1
+    stderr_match: "\\A\\[ERROR\\] cannot load /nonexistent/libpq.so: "
+  - run: export -c mysql2://127.0.0.1:1/none
+    env: 
+      MUNAGI_LIBMYSQLCLIENT: /nonexistent/libmysqlclient.so
+    status: 1
+    stderr_match: "\\A\\[ERROR\\] cannot load /nonexistent/libmysqlclient.so: "

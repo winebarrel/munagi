@@ -1,0 +1,10 @@
+desc: "A partition needs for_values or default: true"
+files:
+  Schemafile: |
+    create_partition "p", partition_of: "t"
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:1: `for_values` or `default: true` is needed

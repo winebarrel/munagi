@@ -1,0 +1,46 @@
+desc: "Changed columns are modified with all their attributes; new columns are added and missing ones dropped"
+from: |
+  create_table "users", comment: "old", force: :cascade do |t|
+    t.string "name", limit: 50
+    t.integer "age", null: false
+    t.string "email", default: "none"
+    t.integer "score", default: 0
+    t.string "bio", comment: "old bio"
+    t.string "code", collation: "utf8mb4_bin"
+    t.string "obsolete"
+    t.text "note"
+  end
+to: |
+  create_table "users", comment: "new", force: :cascade do |t|
+    t.string "name", limit: 100
+    t.integer "age", unsigned: true
+    t.string "email", null: false
+    t.integer "score", default: 10
+    t.string "bio", comment: "new bio"
+    t.string "code", collation: "utf8mb4_general_ci"
+    t.text "note", size: :long
+    t.datetime "created_at", null: false, default: -> { "CURRENT_TIMESTAMP(6)" }
+  end
+sql: |
+  ALTER TABLE `users` MODIFY COLUMN `name` varchar(100) NULL;
+  ALTER TABLE `users` MODIFY COLUMN `age` int unsigned NULL;
+  ALTER TABLE `users` MODIFY COLUMN `email` varchar(255) NOT NULL;
+  ALTER TABLE `users` MODIFY COLUMN `score` int NULL DEFAULT 10;
+  ALTER TABLE `users` MODIFY COLUMN `bio` varchar(255) NULL COMMENT 'new bio';
+  ALTER TABLE `users` MODIFY COLUMN `code` varchar(255) COLLATE utf8mb4_general_ci NULL;
+  ALTER TABLE `users` MODIFY COLUMN `note` longtext NULL;
+  ALTER TABLE `users` ADD COLUMN `created_at` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6);
+  ALTER TABLE `users` DROP COLUMN `obsolete`;
+  ALTER TABLE `users` COMMENT = 'new';
+# A changed column keeps its collation unless the Schemafile gives one.
+database_sql: |
+  ALTER TABLE `users` MODIFY COLUMN `name` varchar(100) COLLATE utf8mb4_0900_ai_ci NULL;
+  ALTER TABLE `users` MODIFY COLUMN `age` int unsigned NULL;
+  ALTER TABLE `users` MODIFY COLUMN `email` varchar(255) COLLATE utf8mb4_0900_ai_ci NOT NULL;
+  ALTER TABLE `users` MODIFY COLUMN `score` int NULL DEFAULT 10;
+  ALTER TABLE `users` MODIFY COLUMN `bio` varchar(255) COLLATE utf8mb4_0900_ai_ci NULL COMMENT 'new bio';
+  ALTER TABLE `users` MODIFY COLUMN `code` varchar(255) COLLATE utf8mb4_general_ci NULL;
+  ALTER TABLE `users` MODIFY COLUMN `note` longtext COLLATE utf8mb4_0900_ai_ci NULL;
+  ALTER TABLE `users` ADD COLUMN `created_at` datetime(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6);
+  ALTER TABLE `users` DROP COLUMN `obsolete`;
+  ALTER TABLE `users` COMMENT = 'new';

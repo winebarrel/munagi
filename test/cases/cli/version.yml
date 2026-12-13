@@ -1,0 +1,17 @@
+desc: "version, -v and --version print the version"
+steps:
+  - run: version
+    status: 0
+    stdout: |
+      munagi $VERSION
+    stderr: ""
+  - run: -v
+    status: 0
+    stdout: |
+      munagi $VERSION
+    stderr: ""
+  - run: --version
+    status: 0
+    stdout: |
+      munagi $VERSION
+    stderr: ""

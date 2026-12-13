@@ -1,0 +1,11 @@
+desc: "A table name must be a string or symbol"
+files:
+  Schemafile: |
+    create_table 1 do |t|
+    end
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:1: table name must be a string or symbol

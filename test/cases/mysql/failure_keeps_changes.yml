@@ -1,0 +1,37 @@
+desc: "MySQL cannot roll back DDL: the changes made before a failure stay"
+files:
+  Schemafile: |
+    create_table "a_new", force: :cascade do |t|
+    end
+
+    create_table "dups", id: false, force: :cascade do |t|
+      t.integer "x"
+      t.index ["x"], name: "idx_x", unique: true
+    end
+  execute.schema: |
+    execute "SELECT * FROM nowhere"
+steps:
+  - sql: "CREATE TABLE dups (x int); INSERT INTO dups VALUES (1), (1);"
+  - run: apply -c $URL
+    status: 1
+    stdout: |
+      Apply `Schemafile`
+      CREATE TABLE `a_new` (
+        `id` bigint NOT NULL AUTO_INCREMENT,
+        PRIMARY KEY (`id`)
+      );
+      CREATE UNIQUE INDEX `idx_x` ON `dups` (`x`);
+    stderr_match: "\\A\\[ERROR\\] Duplicate entry"
+  - run: apply -c $URL --dry-run
+    status: 0
+    stdout: |
+      Apply `Schemafile` (dry-run)
+      CREATE UNIQUE INDEX `idx_x` ON `dups` (`x`);
+    stderr: ""
+  - run: apply -c $URL -f execute.schema
+    status: 1
+    stdout: |
+      Apply `execute.schema`
+      No change
+      SELECT * FROM nowhere;
+    stderr_match: "\\A\\[ERROR\\] .*nowhere"

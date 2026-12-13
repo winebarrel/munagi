@@ -1,0 +1,40 @@
+desc: "A database.yml chooses its environment with -E (default: development) and expands ENV"
+files:
+  a.schema: ""
+  b.schema: |
+    create_table "t", force: :cascade do |t|
+    end
+  database.yml: |
+    development:
+      adapter: postgresql
+      host: <%= ENV["DB_HOST"] %>
+    test:
+      adapter: <%= ENV.fetch("TEST_ADAPTER", "mysql2") %>
+      database: <%= ENV.fetch('DB', "x") %>
+steps:
+  - run: diff -c database.yml a.schema b.schema
+    status: 1
+    stdout: |
+      CREATE TABLE "t" (
+        "id" bigserial NOT NULL,
+        PRIMARY KEY ("id")
+      );
+    stderr: ""
+  - run: diff -c database.yml -E test a.schema b.schema
+    status: 1
+    stdout: |
+      CREATE TABLE `t` (
+        `id` bigint NOT NULL AUTO_INCREMENT,
+        PRIMARY KEY (`id`)
+      );
+    stderr: ""
+  - run: diff -c database.yml -E test a.schema b.schema
+    env: 
+      TEST_ADAPTER: postgresql
+    status: 1
+    stdout: |
+      CREATE TABLE "t" (
+        "id" bigserial NOT NULL,
+        PRIMARY KEY ("id")
+      );
+    stderr: ""

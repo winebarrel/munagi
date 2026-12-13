@@ -1,0 +1,18 @@
+desc: "Check constraints in the table and with add_check_constraint; validate: false is ignored"
+to: |
+  create_table "rooms", force: :cascade do |t|
+    t.integer "capacity"
+    t.check_constraint "capacity > 0", name: "chk_capacity"
+    t.check_constraint "capacity < 1000"
+  end
+
+  add_check_constraint "rooms", "capacity <> 13", name: "chk_unlucky", validate: false
+sql: |
+  CREATE TABLE `rooms` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    `capacity` int NULL,
+    PRIMARY KEY (`id`),
+    CONSTRAINT `chk_capacity` CHECK (capacity > 0),
+    CONSTRAINT `chk_rails_06255e1e9c` CHECK (capacity < 1000),
+    CONSTRAINT `chk_unlucky` CHECK (capacity <> 13)
+  );

@@ -1,0 +1,32 @@
+desc: "Changed column types, null, defaults and comments are altered; new columns are added and missing ones dropped"
+from: |
+  create_table "users", comment: "old", force: :cascade do |t|
+    t.string "name", limit: 50
+    t.integer "age", null: false
+    t.string "email", default: "none"
+    t.integer "score", default: 0
+    t.string "bio", comment: "old bio"
+    t.string "obsolete"
+    t.text "note"
+  end
+to: |
+  create_table "users", comment: "new", force: :cascade do |t|
+    t.string "name", limit: 100
+    t.integer "age"
+    t.string "email", null: false
+    t.integer "score", default: 10
+    t.string "bio", comment: "new bio"
+    t.text "note", default: ""
+    t.datetime "created_at", null: false, default: -> { "CURRENT_TIMESTAMP" }
+  end
+sql: |
+  ALTER TABLE "users" ALTER COLUMN "name" TYPE character varying(100);
+  ALTER TABLE "users" ALTER COLUMN "age" DROP NOT NULL;
+  ALTER TABLE "users" ALTER COLUMN "email" DROP DEFAULT;
+  ALTER TABLE "users" ALTER COLUMN "email" SET NOT NULL;
+  ALTER TABLE "users" ALTER COLUMN "score" SET DEFAULT 10;
+  COMMENT ON COLUMN "users"."bio" IS 'new bio';
+  ALTER TABLE "users" ALTER COLUMN "note" SET DEFAULT '';
+  ALTER TABLE "users" ADD COLUMN "created_at" timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL;
+  ALTER TABLE "users" DROP COLUMN "obsolete";
+  COMMENT ON TABLE "users" IS 'new';

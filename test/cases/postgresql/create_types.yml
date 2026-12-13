@@ -1,0 +1,97 @@
+desc: "Rails and PostgreSQL column types with limit, precision, scale, array, default and comment"
+to: |
+  enable_extension "citext"
+
+  create_table "items", comment: "all items", force: :cascade do |t|
+    t.string "name", null: false, comment: "item name"
+    t.string "code", limit: 20
+    t.text "body"
+    t.integer "small", limit: 2
+    t.integer "normal", limit: 4
+    t.integer "big", limit: 8
+    t.bigint "count", default: 0, null: false
+    t.float "ratio"
+    t.float "half", limit: 24
+    t.decimal "price", precision: 10, scale: 2, default: "0.0"
+    t.decimal "whole", precision: 5
+    t.numeric "free"
+    t.boolean "active", default: true
+    t.boolean "deleted", default: false
+    t.date "on"
+    t.datetime "at"
+    t.datetime "at0", precision: 0
+    t.datetime "at_nil", precision: nil
+    t.timestamp "ts", precision: 3
+    t.timestamptz "tz"
+    t.time "tm"
+    t.time "tm3", precision: 3
+    t.binary "data"
+    t.json "j"
+    t.jsonb "jb", default: "{}"
+    t.uuid "u", default: -> { "gen_random_uuid()" }
+    t.inet "ip"
+    t.citext "ci"
+    t.bit "flag"
+    t.bit "flags", limit: 8
+    t.bit_varying "vb", limit: 16
+    t.interval "span"
+    t.int4range "r"
+    t.string "tags", array: true, default: []
+    t.integer "nums", array: true, default: [1, 2]
+    t.float "weight", default: 1.5
+    t.string "nothing", default: nil
+    t.column "fixed", "char(3)"
+    t.column "money_col", "MONEY"
+    t.serial "seq", null: false
+    t.timestamps
+  end
+sql: |
+  CREATE EXTENSION IF NOT EXISTS "citext";
+  CREATE TABLE "items" (
+    "id" bigserial NOT NULL,
+    "name" character varying NOT NULL,
+    "code" character varying(20),
+    "body" text,
+    "small" smallint,
+    "normal" integer,
+    "big" bigint,
+    "count" bigint DEFAULT 0 NOT NULL,
+    "ratio" double precision,
+    "half" real,
+    "price" numeric(10,2) DEFAULT '0.0',
+    "whole" numeric(5,0),
+    "free" numeric,
+    "active" boolean DEFAULT TRUE,
+    "deleted" boolean DEFAULT FALSE,
+    "on" date,
+    "at" timestamp(6) without time zone,
+    "at0" timestamp(0) without time zone,
+    "at_nil" timestamp without time zone,
+    "ts" timestamp(3) without time zone,
+    "tz" timestamp(6) with time zone,
+    "tm" time without time zone,
+    "tm3" time(3) without time zone,
+    "data" bytea,
+    "j" json,
+    "jb" jsonb DEFAULT '{}',
+    "u" uuid DEFAULT gen_random_uuid(),
+    "ip" inet,
+    "ci" citext,
+    "flag" bit(1),
+    "flags" bit(8),
+    "vb" bit varying(16),
+    "span" interval,
+    "r" int4range,
+    "tags" character varying[] DEFAULT '{}',
+    "nums" integer[] DEFAULT '{1,2}',
+    "weight" double precision DEFAULT 1.5,
+    "nothing" character varying,
+    "fixed" character(3),
+    "money_col" money,
+    "seq" serial NOT NULL,
+    "created_at" timestamp(6) without time zone NOT NULL,
+    "updated_at" timestamp(6) without time zone NOT NULL,
+    PRIMARY KEY ("id")
+  );
+  COMMENT ON TABLE "items" IS 'all items';
+  COMMENT ON COLUMN "items"."name" IS 'item name';

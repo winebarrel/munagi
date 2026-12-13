@@ -23,7 +23,7 @@ munagi: $(SRCS) $(OBJS)
 	$(SPINEL) munagi.rb -o $@ $(foreach o,$(OBJS),--link $(o)) --link $(PRISM_LIB) --link -ldl
 
 test: munagi
-	./test/run.sh
+	./test/run.rb
 
 clean:
 	rm -rf build munagi munagi-cov
@@ -54,5 +54,5 @@ munagi-cov: $(COV_OBJS)
 
 coverage: munagi-cov
 	rm -f $(COV_DIR)/*.gcda
-	MUNAGI=./munagi-cov ./test/run.sh
+	MUNAGI=./munagi-cov ./test/run.rb
 	./test/gcov.sh $(COV_DIR)

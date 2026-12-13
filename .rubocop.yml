@@ -6,7 +6,6 @@ AllCops:
   SuggestExtensions: false
   Exclude:
     - "spinel/**/*"
-    - "test/fixtures/**/*"
     - "vendor/**/*"
 
 Style/StringLiterals:

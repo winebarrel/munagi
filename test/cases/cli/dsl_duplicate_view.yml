@@ -1,0 +1,11 @@
+desc: "Duplicate views are rejected"
+files:
+  Schemafile: |
+    create_view "v", sql_definition: "SELECT 1"
+    create_view "v", sql_definition: "SELECT 1"
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:2: view `v` is already defined

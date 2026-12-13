@@ -1,0 +1,12 @@
+desc: "Index columns are required"
+files:
+  Schemafile: |
+    create_table "a" do |t|
+      t.index name: "i"
+    end
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:2: index columns are missing

@@ -1,0 +1,11 @@
+desc: "A double splat is rejected"
+files:
+  Schemafile: |
+    create_table "a", **opts do |t|
+    end
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:1: option keys must be symbols or strings

@@ -1,0 +1,48 @@
+desc: "execute statements run after the schema changes, on every apply; the dry-run prints them"
+files:
+  Schemafile: |
+    create_table "logs", force: :cascade do |t|
+      t.string "msg"
+    end
+
+    execute "INSERT INTO logs (msg) VALUES ('applied')"
+    execute <<~SQL
+      DELETE FROM logs WHERE id > 1
+    SQL
+steps:
+  - run: apply -c $URL --dry-run
+    status: 0
+    stdout: |
+      Apply `Schemafile` (dry-run)
+      CREATE TABLE "logs" (
+        "id" bigserial NOT NULL,
+        "msg" character varying,
+        PRIMARY KEY ("id")
+      );
+      INSERT INTO logs (msg) VALUES ('applied');
+      DELETE FROM logs WHERE id > 1;
+    stderr: ""
+  - run: apply -c $URL
+    status: 0
+    stdout: |
+      Apply `Schemafile`
+      CREATE TABLE "logs" (
+        "id" bigserial NOT NULL,
+        "msg" character varying,
+        PRIMARY KEY ("id")
+      );
+      INSERT INTO logs (msg) VALUES ('applied');
+      DELETE FROM logs WHERE id > 1;
+    stderr: ""
+  - run: apply -c $URL
+    status: 0
+    stdout: |
+      Apply `Schemafile`
+      No change
+      INSERT INTO logs (msg) VALUES ('applied');
+      DELETE FROM logs WHERE id > 1;
+    stderr: ""
+  - run: diff $URL Schemafile
+    status: 0
+    stdout: ""
+    stderr: ""

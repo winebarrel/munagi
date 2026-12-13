@@ -1,0 +1,41 @@
+desc: "A failing change rolls back the whole apply, and an execute that fails is an error"
+files:
+  Schemafile: |
+    create_table "a_new", force: :cascade do |t|
+    end
+
+    create_table "dups", id: false, force: :cascade do |t|
+      t.integer "x"
+      t.index ["x"], name: "idx_x", unique: true
+    end
+  execute.schema: |
+    execute "SELECT * FROM nowhere"
+steps:
+  - sql: "CREATE TABLE dups (x integer); INSERT INTO dups VALUES (1), (1);"
+  - run: apply -c $URL
+    status: 1
+    stdout: |
+      Apply `Schemafile`
+      CREATE TABLE "a_new" (
+        "id" bigserial NOT NULL,
+        PRIMARY KEY ("id")
+      );
+      CREATE UNIQUE INDEX "idx_x" ON "dups" USING btree ("x");
+    stderr_match: "\\A\\[ERROR\\] .*could not create unique index"
+  - run: apply -c $URL --dry-run
+    status: 0
+    stdout: |
+      Apply `Schemafile` (dry-run)
+      CREATE TABLE "a_new" (
+        "id" bigserial NOT NULL,
+        PRIMARY KEY ("id")
+      );
+      CREATE UNIQUE INDEX "idx_x" ON "dups" USING btree ("x");
+    stderr: ""
+  - run: apply -c $URL -f execute.schema
+    status: 1
+    stdout: |
+      Apply `execute.schema`
+      No change
+      SELECT * FROM nowhere;
+    stderr_match: "\\A\\[ERROR\\] .*nowhere"

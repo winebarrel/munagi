@@ -1,0 +1,10 @@
+desc: "Unknown foreign key actions are rejected"
+files:
+  Schemafile: |
+    add_foreign_key "a", "b", on_delete: :explode
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:1: unknown foreign key action: explode

@@ -1,0 +1,11 @@
+desc: "id must be false, a type or a hash"
+files:
+  Schemafile: |
+    create_table "a", id: 1 do |t|
+    end
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:1: `id` must be false, a type or a hash

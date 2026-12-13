@@ -1,0 +1,12 @@
+desc: "apply reads ./Schemafile unless -f is given, and reports a missing file before connecting"
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] No Schemafile found (looking for: Schemafile)
+  - run: apply -c postgres://127.0.0.1:1/none -f db/Schemafile
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] No Schemafile found (looking for: db/Schemafile)

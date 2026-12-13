@@ -1,0 +1,20 @@
+desc: "diff needs two sources, and -c to compare two Schemafiles"
+files:
+  a.schema: ""
+  b.schema: ""
+steps:
+  - run: diff a.schema
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] diff needs two sources: munagi diff SRC1 SRC2
+  - run: diff a.schema b.schema c.schema
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] diff needs two sources: munagi diff SRC1 SRC2
+  - run: diff a.schema b.schema
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] two Schemafiles need -c to tell the database type

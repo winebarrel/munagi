@@ -1,0 +1,56 @@
+desc: "-t and --ignore-tables limit apply, export and diff to some tables, also with --drop-table"
+files:
+  Schemafile: |
+    create_table "keep_me", force: :cascade do |t|
+      t.string "name"
+    end
+  before.schema: |
+    create_table "keep_me", force: :cascade do |t|
+    end
+
+    create_table "skip_me", force: :cascade do |t|
+    end
+steps:
+  - run: apply -c $URL -f before.schema
+    status: 0
+    stdout: |
+      Apply `before.schema`
+      CREATE TABLE `keep_me` (
+        `id` bigint NOT NULL AUTO_INCREMENT,
+        PRIMARY KEY (`id`)
+      );
+      CREATE TABLE `skip_me` (
+        `id` bigint NOT NULL AUTO_INCREMENT,
+        PRIMARY KEY (`id`)
+      );
+    stderr: ""
+  - run: apply -c $URL --drop-table -t keep_me --dry-run
+    status: 0
+    stdout: |
+      Apply `Schemafile` (dry-run)
+      ALTER TABLE `keep_me` ADD COLUMN `name` varchar(255) NULL;
+    stderr: ""
+  - run: "apply -c $URL --drop-table --ignore-tables ^skip --dry-run"
+    status: 0
+    stdout: |
+      Apply `Schemafile` (dry-run)
+      ALTER TABLE `keep_me` ADD COLUMN `name` varchar(255) NULL;
+    stderr: ""
+  - run: apply -c $URL --drop-table --dry-run
+    status: 0
+    stdout: |
+      Apply `Schemafile` (dry-run)
+      ALTER TABLE `keep_me` ADD COLUMN `name` varchar(255) NULL;
+      DROP TABLE `skip_me`;
+    stderr: ""
+  - run: export -c $URL -t skip_me
+    status: 0
+    stdout: |
+      create_table "skip_me", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+      end
+    stderr: ""
+  - run: diff --drop-table -t skip_me $URL Schemafile
+    status: 1
+    stdout: |
+      DROP TABLE `skip_me`;
+    stderr: ""

@@ -1,0 +1,10 @@
+desc: "A string list option must hold strings"
+files:
+  Schemafile: |
+    add_foreign_key "a", "b", column: 1
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:1: `column` must be a string or an array of strings

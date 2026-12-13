@@ -1,0 +1,10 @@
+desc: "Materialized views are PostgreSQL only"
+files:
+  Schemafile: |
+    create_view "v", materialized: true, sql_definition: "SELECT 1"
+steps:
+  - run: apply -c mysql2://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:1: materialized views are not supported on mysql

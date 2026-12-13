@@ -1,0 +1,47 @@
+desc: "id types, id: false, primary_key and composite keys"
+to: |
+  create_table "default_id", force: :cascade do |t|
+  end
+
+  create_table "integer_id", id: :integer, force: :cascade do |t|
+  end
+
+  create_table "string_id", id: :string, force: :cascade do |t|
+  end
+
+  create_table "hash_id", id: { type: :integer, unsigned: true }, force: :cascade do |t|
+  end
+
+  create_table "no_id", id: false, force: :cascade do |t|
+    t.string "name"
+  end
+
+  create_table "composite", primary_key: ["a", "b"], force: :cascade do |t|
+    t.integer "a"
+    t.string "b", limit: 10
+  end
+sql: |
+  CREATE TABLE `composite` (
+    `a` int NOT NULL,
+    `b` varchar(10) NOT NULL,
+    PRIMARY KEY (`a`, `b`)
+  );
+  CREATE TABLE `default_id` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    PRIMARY KEY (`id`)
+  );
+  CREATE TABLE `hash_id` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT,
+    PRIMARY KEY (`id`)
+  );
+  CREATE TABLE `integer_id` (
+    `id` int NOT NULL AUTO_INCREMENT,
+    PRIMARY KEY (`id`)
+  );
+  CREATE TABLE `no_id` (
+    `name` varchar(255) NULL
+  );
+  CREATE TABLE `string_id` (
+    `id` varchar(255) NOT NULL,
+    PRIMARY KEY (`id`)
+  );

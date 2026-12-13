@@ -1,0 +1,10 @@
+desc: "Only bare DSL calls are allowed at the top level"
+files:
+  Schemafile: |
+    Foo.create_table "a"
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:1: unsupported syntax: `create_table`

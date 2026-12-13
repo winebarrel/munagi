@@ -1,0 +1,12 @@
+desc: "apply and export need -c"
+steps:
+  - run: apply
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] -c (--config) is required
+  - run: export
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] -c (--config) is required

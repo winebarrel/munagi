@@ -1,0 +1,10 @@
+desc: "add_check_constraint needs a defined table"
+files:
+  Schemafile: |
+    add_check_constraint "nope", "x > 0"
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] constraint `chk_rails_4ecd8ad5fe`: table `nope` is not defined

@@ -1,0 +1,72 @@
+desc: "Every form of -c connects: URL, libpq keywords, inline YAML, database.yml with -E, ERB and url"
+files:
+  Schemafile: |
+    create_table "users", force: :cascade do |t|
+      t.string "name"
+    end
+  database.yml: |
+    development:
+      adapter: postgresql
+      host: nowhere.invalid
+    test:
+      adapter: postgresql
+      host: <%= ENV["DB_HOST"] %>
+      port: <%= ENV.fetch("DB_PORT", "$PORT") %>
+      username: $USER
+      password: "$PASSWORD"
+      database: $DATABASE
+      sslmode: disable
+      application_name: munagi's test
+  url.yml: |
+    test:
+      adapter: postgresql
+      url: $URL
+steps:
+  - run: apply -c $URL
+    status: 0
+    stdout: |
+      Apply `Schemafile`
+      CREATE TABLE "users" (
+        "id" bigserial NOT NULL,
+        "name" character varying,
+        PRIMARY KEY ("id")
+      );
+    stderr: ""
+  - run: "export -c 'host=$HOST port=$PORT user=$USER password=$PASSWORD dbname=$DATABASE'"
+    status: 0
+    stdout: |
+      enable_extension "plpgsql"
+
+      create_table "users", force: :cascade do |t|
+        t.string "name"
+      end
+    stderr: ""
+  - run: "export -c '{adapter: postgresql, host: $HOST, port: $PORT, username: $USER, password: $PASSWORD, database: $DATABASE}'"
+    status: 0
+    stdout: |
+      enable_extension "plpgsql"
+
+      create_table "users", force: :cascade do |t|
+        t.string "name"
+      end
+    stderr: ""
+  - run: export -c database.yml -E test
+    env: 
+      DB_HOST: $HOST
+    status: 0
+    stdout: |
+      enable_extension "plpgsql"
+
+      create_table "users", force: :cascade do |t|
+        t.string "name"
+      end
+    stderr: ""
+  - run: export -c url.yml -E test
+    status: 0
+    stdout: |
+      enable_extension "plpgsql"
+
+      create_table "users", force: :cascade do |t|
+        t.string "name"
+      end
+    stderr: ""

@@ -1,0 +1,92 @@
+desc: "Rails and MySQL column types with limit, size, unsigned, precision, collation, default and comment"
+to: |
+  create_table "items", comment: "all items", force: :cascade do |t|
+    t.string "name", null: false, comment: "item name"
+    t.string "code", limit: 20, collation: "utf8mb4_bin"
+    t.text "body"
+    t.text "tiny", limit: 255
+    t.text "mid", limit: 70000
+    t.text "long", limit: 4294967295
+    t.text "medium", size: :medium
+    t.text "big", size: :long
+    t.binary "bin"
+    t.binary "vbin", limit: 16
+    t.blob "blb"
+    t.binary "mblob", size: :medium
+    t.integer "i1", limit: 1
+    t.integer "i2", limit: 2
+    t.integer "i3", limit: 3
+    t.integer "i4"
+    t.integer "i8", limit: 8
+    t.integer "u", unsigned: true, default: 0
+    t.unsigned_integer "ui"
+    t.unsigned_bigint "ub"
+    t.bigint "count", default: 0, null: false
+    t.float "f"
+    t.float "d", limit: 53
+    t.decimal "price", precision: 10, scale: 2, default: "0.0"
+    t.decimal "plain"
+    t.decimal "pu", precision: 5, unsigned: true
+    t.boolean "active", default: true
+    t.date "on"
+    t.datetime "at"
+    t.datetime "at0", precision: 0
+    t.datetime "at_nil", precision: nil
+    t.timestamp "ts", precision: 3, default: -> { "CURRENT_TIMESTAMP(3)" }
+    t.time "tm"
+    t.time "tm3", precision: 3
+    t.json "j"
+    t.float "weight", default: 1.5
+    t.string "quote", default: "it's \\ ok"
+    t.column "fixed", "CHAR(3)"
+    t.column "kind", "enum('a','b')", default: "a"
+    t.column "geo", "point", null: false
+    t.timestamps
+  end
+sql: |
+  CREATE TABLE `items` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    `name` varchar(255) NOT NULL COMMENT 'item name',
+    `code` varchar(20) COLLATE utf8mb4_bin NULL,
+    `body` text NULL,
+    `tiny` tinytext NULL,
+    `mid` mediumtext NULL,
+    `long` longtext NULL,
+    `medium` mediumtext NULL,
+    `big` longtext NULL,
+    `bin` blob NULL,
+    `vbin` varbinary(16) NULL,
+    `blb` blob NULL,
+    `mblob` mediumblob NULL,
+    `i1` tinyint NULL,
+    `i2` smallint NULL,
+    `i3` mediumint NULL,
+    `i4` int NULL,
+    `i8` bigint NULL,
+    `u` int unsigned NULL DEFAULT 0,
+    `ui` int unsigned NULL,
+    `ub` bigint unsigned NULL,
+    `count` bigint NOT NULL DEFAULT 0,
+    `f` float NULL,
+    `d` double NULL,
+    `price` decimal(10,2) NULL DEFAULT '0.0',
+    `plain` decimal(10,0) NULL,
+    `pu` decimal(5,0) unsigned NULL,
+    `active` tinyint(1) NULL DEFAULT TRUE,
+    `on` date NULL,
+    `at` datetime(6) NULL,
+    `at0` datetime NULL,
+    `at_nil` datetime NULL,
+    `ts` timestamp(3) NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `tm` time NULL,
+    `tm3` time(3) NULL,
+    `j` json NULL,
+    `weight` float NULL DEFAULT 1.5,
+    `quote` varchar(255) NULL DEFAULT 'it''s \\ ok',
+    `fixed` char(3) NULL,
+    `kind` enum('a','b') NULL DEFAULT 'a',
+    `geo` point NOT NULL,
+    `created_at` datetime(6) NOT NULL,
+    `updated_at` datetime(6) NOT NULL,
+    PRIMARY KEY (`id`)
+  ) COMMENT='all items';

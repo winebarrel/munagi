@@ -1,0 +1,11 @@
+desc: "Primary key columns must be defined"
+files:
+  Schemafile: |
+    create_table "a", primary_key: ["x"] do |t|
+    end
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:1: primary key column `x` of `a` is not defined

@@ -1,0 +1,13 @@
+desc: "Duplicate constraints are rejected"
+files:
+  Schemafile: |
+    create_table "a" do |t|
+      t.check_constraint "x > 0", name: "c"
+      t.check_constraint "x > 1", name: "c"
+    end
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] constraint `c` of `a` is already defined

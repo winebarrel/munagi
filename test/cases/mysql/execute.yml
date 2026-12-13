@@ -1,0 +1,38 @@
+desc: "execute statements run after the schema changes, on every apply; the dry-run prints them"
+files:
+  Schemafile: |
+    create_table "logs", force: :cascade do |t|
+      t.string "msg"
+    end
+
+    execute "INSERT INTO logs (msg) VALUES ('applied')"
+steps:
+  - run: apply -c $URL --dry-run
+    status: 0
+    stdout: |
+      Apply `Schemafile` (dry-run)
+      CREATE TABLE `logs` (
+        `id` bigint NOT NULL AUTO_INCREMENT,
+        `msg` varchar(255) NULL,
+        PRIMARY KEY (`id`)
+      );
+      INSERT INTO logs (msg) VALUES ('applied');
+    stderr: ""
+  - run: apply -c $URL
+    status: 0
+    stdout: |
+      Apply `Schemafile`
+      CREATE TABLE `logs` (
+        `id` bigint NOT NULL AUTO_INCREMENT,
+        `msg` varchar(255) NULL,
+        PRIMARY KEY (`id`)
+      );
+      INSERT INTO logs (msg) VALUES ('applied');
+    stderr: ""
+  - run: apply -c $URL
+    status: 0
+    stdout: |
+      Apply `Schemafile`
+      No change
+      INSERT INTO logs (msg) VALUES ('applied');
+    stderr: ""

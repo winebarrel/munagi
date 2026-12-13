@@ -1,0 +1,141 @@
+desc: "The changed Schemafile applies on its own"
+to: |
+  enable_extension "pgcrypto"
+
+  create_enum "mood", ["sad", "ok", "happy"]
+
+  create_table "users", force: :cascade, comment: "利用者" do |t|
+    t.string "name", limit: 100, null: false, comment: "名前"
+    t.bigint "age", default: 20, null: false
+    t.decimal "score", precision: 10, scale: 2, default: "0.0"
+    t.text "tags", array: true, default: ["a", "b c"]
+    t.boolean "active", default: false, null: false
+    t.jsonb "settings", default: "{}"
+    t.timestamps
+    t.string "email"
+    t.index ["name", "email"], name: "idx_name", unique: true
+    t.enum "mood", enum_type: "mood", default: "ok", null: false
+    t.check_constraint "age >= 18", name: "age_check"
+  end
+
+  create_table "posts", force: :cascade do |t|
+    t.references "user", null: false, foreign_key: true
+    t.string "title", default: "it's"
+    t.text "content", renamed_from: "body"
+    t.datetime "deleted_at"
+    t.index ["title"], name: "idx_title", where: "deleted_at IS NOT NULL"
+  end
+
+  create_table "divisions", renamed_from: "departments", primary_key: "dept_no", id: { type: :string, limit: 4 }, force: :cascade do |t|
+    t.string "dept_name", limit: 40, null: false
+  end
+
+  create_table "dept_emp", primary_key: ["emp_no", "dept_no"], force: :cascade do |t|
+    t.string "dept_no", limit: 4, null: false
+    t.integer "emp_no", null: false
+    t.unique_constraint ["emp_no", "dept_no"], deferrable: :deferred, name: "uniq_emp"
+  end
+
+  add_check_constraint "posts", "char_length(title::text) > 0", name: "title_check", validate: false
+
+  add_foreign_key "dept_emp", "divisions", column: "dept_no", primary_key: "dept_no"
+
+  create_table "reservations", force: :cascade do |t|
+    t.tsrange "during"
+    t.boolean "cancelled", default: false, null: false
+    t.exclusion_constraint "during WITH &&", where: "NOT cancelled", using: :gist
+  end
+
+  create_view "active_users", sql_definition: <<-SQL
+    SELECT id,
+        name,
+        email
+       FROM users
+      WHERE active
+  SQL
+
+  create_view "active_user_names", sql_definition: <<-SQL
+    SELECT name
+       FROM active_users
+  SQL
+
+  create_table "events", primary_key: ["id", "created_at"], options: "PARTITION BY RANGE (created_at)", force: :cascade do |t|
+    t.bigserial "id", null: false
+    t.datetime "created_at", null: false
+    t.index ["created_at"], name: "idx_events_created_at"
+  end
+
+  create_partition "events_2024", partition_of: "events", for_values: "FROM ('2024-01-01 00:00:00') TO ('2025-01-01 00:00:00')"
+  create_partition "events_default", partition_of: "events", default: true
+  create_partition "events_2025", partition_of: "events", for_values: "FROM ('2025-01-01 00:00:00') TO ('2026-01-01 00:00:00')"
+flags: [--drop-table]
+sql: |
+  CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+  CREATE TYPE "mood" AS ENUM ('sad', 'ok', 'happy');
+  CREATE TABLE "dept_emp" (
+    "dept_no" character varying(4) NOT NULL,
+    "emp_no" integer NOT NULL,
+    PRIMARY KEY ("emp_no", "dept_no"),
+    CONSTRAINT "uniq_emp" UNIQUE ("emp_no", "dept_no") DEFERRABLE INITIALLY DEFERRED
+  );
+  CREATE TABLE "divisions" (
+    "dept_no" character varying(4) NOT NULL,
+    "dept_name" character varying(40) NOT NULL,
+    PRIMARY KEY ("dept_no")
+  );
+  CREATE TABLE "events" (
+    "id" bigserial NOT NULL,
+    "created_at" timestamp(6) without time zone NOT NULL,
+    PRIMARY KEY ("id", "created_at")
+  ) PARTITION BY RANGE (created_at);
+  CREATE INDEX "idx_events_created_at" ON "events" USING btree ("created_at");
+  CREATE TABLE "posts" (
+    "id" bigserial NOT NULL,
+    "user_id" bigint NOT NULL,
+    "title" character varying DEFAULT 'it''s',
+    "content" text,
+    "deleted_at" timestamp(6) without time zone,
+    PRIMARY KEY ("id")
+  );
+  ALTER TABLE "posts" ADD CONSTRAINT "title_check" CHECK (char_length(title::text) > 0) NOT VALID;
+  CREATE INDEX "index_posts_on_user_id" ON "posts" USING btree ("user_id");
+  CREATE INDEX "idx_title" ON "posts" USING btree ("title") WHERE deleted_at IS NOT NULL;
+  CREATE TABLE "reservations" (
+    "id" bigserial NOT NULL,
+    "during" tsrange,
+    "cancelled" boolean DEFAULT FALSE NOT NULL,
+    PRIMARY KEY ("id"),
+    CONSTRAINT "excl_rails_c87efcf015" EXCLUDE USING gist (during WITH &&) WHERE (NOT cancelled)
+  );
+  CREATE TABLE "users" (
+    "id" bigserial NOT NULL,
+    "name" character varying(100) NOT NULL,
+    "age" bigint DEFAULT 20 NOT NULL,
+    "score" numeric(10,2) DEFAULT '0.0',
+    "tags" text[] DEFAULT '{a,"b c"}',
+    "active" boolean DEFAULT FALSE NOT NULL,
+    "settings" jsonb DEFAULT '{}',
+    "created_at" timestamp(6) without time zone NOT NULL,
+    "updated_at" timestamp(6) without time zone NOT NULL,
+    "email" character varying,
+    "mood" mood DEFAULT 'ok' NOT NULL,
+    PRIMARY KEY ("id"),
+    CONSTRAINT "age_check" CHECK (age >= 18)
+  );
+  COMMENT ON TABLE "users" IS '利用者';
+  COMMENT ON COLUMN "users"."name" IS '名前';
+  CREATE UNIQUE INDEX "idx_name" ON "users" USING btree ("name", "email");
+  CREATE TABLE "events_2024" PARTITION OF "events" FOR VALUES FROM ('2024-01-01 00:00:00') TO ('2025-01-01 00:00:00');
+  CREATE TABLE "events_default" PARTITION OF "events" DEFAULT;
+  CREATE TABLE "events_2025" PARTITION OF "events" FOR VALUES FROM ('2025-01-01 00:00:00') TO ('2026-01-01 00:00:00');
+  ALTER TABLE "posts" ADD CONSTRAINT "fk_rails_5b5ddfd518" FOREIGN KEY ("user_id") REFERENCES "users" ("id");
+  ALTER TABLE "dept_emp" ADD CONSTRAINT "fk_rails_1508e7e20e" FOREIGN KEY ("dept_no") REFERENCES "divisions" ("dept_no");
+  CREATE VIEW "active_users" AS
+  SELECT id,
+        name,
+        email
+       FROM users
+      WHERE active;
+  CREATE VIEW "active_user_names" AS
+  SELECT name
+       FROM active_users;

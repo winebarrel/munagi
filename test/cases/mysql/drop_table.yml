@@ -1,0 +1,23 @@
+desc: "With --drop-table, missing tables and views are dropped, foreign keys first"
+from: |
+  create_table "stay", force: :cascade do |t|
+  end
+
+  create_table "gone", force: :cascade do |t|
+    t.bigint "stay_id"
+  end
+
+  add_foreign_key "gone", "stay"
+
+  create_view "v_stay", sql_definition: "select `stay`.`id` AS `id` from `stay`"
+  create_view "v_gone", sql_definition: "select `gone`.`id` AS `id` from `gone`"
+to: |
+  create_table "stay", force: :cascade do |t|
+  end
+
+  create_view "v_stay", sql_definition: "select `stay`.`id` AS `id` from `stay`"
+flags: [--drop-table]
+sql: |
+  DROP VIEW `v_gone`;
+  ALTER TABLE `gone` DROP FOREIGN KEY `fk_rails_b3930e0040`;
+  DROP TABLE `gone`;

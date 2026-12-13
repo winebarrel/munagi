@@ -1,0 +1,29 @@
+desc: "A rename is skipped when both the old and the new name exist"
+from: |
+  create_table "old_t", force: :cascade do |t|
+    t.string "a"
+  end
+
+  create_table "new_t", force: :cascade do |t|
+    t.string "a"
+    t.string "b"
+  end
+
+  create_table "items", force: :cascade do |t|
+    t.string "a"
+  end
+to: |
+  create_table "new_t", renamed_from: "old_t", force: :cascade do |t|
+    t.string "a"
+    t.string "b", renamed_from: "a"
+  end
+
+  create_table "goods", renamed_from: "items", force: :cascade do |t|
+    t.string "c", renamed_from: "a"
+  end
+sql: |
+  ALTER TABLE "items" RENAME TO "goods";
+  ALTER TABLE "goods" RENAME COLUMN "a" TO "c";
+warn: |
+  [WARN] `new_t` is renamed from `old_t`, but both tables exist; the rename is skipped
+  [WARN] `new_t.b` is renamed from `a`, but both columns exist; the rename is skipped

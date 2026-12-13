@@ -1,0 +1,12 @@
+desc: "renamed_from renames tables and columns"
+from: |
+  create_table "old_t", force: :cascade do |t|
+    t.string "a", limit: 10, null: false
+  end
+to: |
+  create_table "new_t", renamed_from: "old_t", force: :cascade do |t|
+    t.string "b", renamed_from: "a", limit: 10, null: false
+  end
+sql: |
+  ALTER TABLE `old_t` RENAME TO `new_t`;
+  ALTER TABLE `new_t` RENAME COLUMN `a` TO `b`;

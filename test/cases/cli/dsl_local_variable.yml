@@ -1,0 +1,10 @@
+desc: "Local variables are rejected"
+files:
+  Schemafile: |
+    x = "a"
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:1: unsupported syntax: local variable write
