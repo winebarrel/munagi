@@ -288,6 +288,28 @@ module Munagi
       ["COMMENT ON TABLE #{quote(t.name)} IS #{t.comment.nil? ? "NULL" : literal(t.comment)}"]
     end
 
+    def supports_constraint?(_kind)
+      true
+    end
+
+    def constraint_def(c)
+      s = case c.kind
+          when "unique"
+            cols = c.columns.map { |col| quote(col) }.join(", ")
+            "CONSTRAINT #{quote(c.name)} UNIQUE#{" NULLS NOT DISTINCT" if c.nulls_not_distinct} (#{cols})"
+          when "exclusion"
+            e = "CONSTRAINT #{quote(c.name)} EXCLUDE"
+            e += " USING #{c.access_method}" unless c.access_method.nil?
+            e += " (#{c.expression})"
+            e += " WHERE (#{c.where})" unless c.where.nil?
+            e
+          else
+            return super
+          end
+      s += " DEFERRABLE INITIALLY #{c.deferrable.upcase}" unless c.deferrable.nil?
+      s
+    end
+
     def add_constraint(t, c)
       s = "ALTER TABLE #{quote(t.name)} ADD #{constraint_def(c)}"
       s += " NOT VALID" unless c.validate
@@ -297,6 +319,8 @@ module Munagi
     # NOT VALID to valid is VALIDATE CONSTRAINT. The other way round is left
     # alone: an existing constraint that has been checked stays checked.
     def change_constraint(t, current, desired)
+      return nil if current.kind != desired.kind
+      return same_constraint?(current, desired) ? [] : nil if current.kind != "check"
       return nil unless same_expression?(current.expression, desired.expression)
       return [] if current.validate || !desired.validate
 
@@ -313,6 +337,17 @@ module Munagi
         out << "ALTER TABLE #{quote(desired.name)} ADD PRIMARY KEY (#{desired.primary_key.map { |c| quote(c) }.join(", ")})"
       end
       out
+    end
+
+    def same_constraint?(a, b)
+      return false if a.deferrable != b.deferrable
+
+      if a.kind == "unique"
+        a.columns == b.columns && a.nulls_not_distinct == b.nulls_not_distinct
+      else
+        same_expression?(a.expression, b.expression) && (a.access_method || "gist") == (b.access_method || "gist") &&
+          same_expression?(a.where || "", b.where || "")
+      end
     end
 
     def drop_foreign_key(fk)
@@ -339,6 +374,7 @@ module Munagi
       load_indexes(db, schema)
       load_foreign_keys(db, schema)
       load_check_constraints(db, schema)
+      load_unique_and_exclusion_constraints(db, schema)
       schema
     end
 
@@ -497,6 +533,9 @@ module Munagi
         JOIN pg_class c ON c.oid = i.indrelid
         JOIN pg_class ic ON ic.oid = i.indexrelid
         WHERE NOT i.indisprimary AND c.relnamespace = current_schema()::regnamespace
+          AND NOT EXISTS (
+            SELECT 1 FROM pg_constraint con WHERE con.conindid = i.indexrelid AND con.contype IN ('u', 'x')
+          )
         ORDER BY c.relname, ic.relname
       SQL
         t = schema.tables[r.str("relname")]
@@ -576,6 +615,49 @@ module Munagi
         c = Constraint.new("check", r.str("conname"), t.name)
         c.expression = m[1]
         c.validate = r.str("convalidated") == "t"
+        t.constraints << c
+      end
+    end
+
+    def load_unique_and_exclusion_constraints(db, schema)
+      db.query(<<~SQL).each do |r|
+        SELECT c.relname, con.conname, con.contype, pg_get_constraintdef(con.oid) AS def,
+               con.condeferrable, con.condeferred,
+               (SELECT string_agg(quote_ident(a.attname), ',' ORDER BY k.i)
+                FROM unnest(con.conkey) WITH ORDINALITY AS k(attnum, i)
+                JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum) AS cols
+        FROM pg_constraint con
+        JOIN pg_class c ON c.oid = con.conrelid
+        WHERE con.contype IN ('u', 'x') AND con.conislocal AND c.relnamespace = current_schema()::regnamespace
+        ORDER BY c.relname, con.conname
+      SQL
+        t = schema.tables[r.str("relname")]
+        next if t.nil?
+
+        defn = r.str("def").sub(/ DEFERRABLE( INITIALLY (IMMEDIATE|DEFERRED))?\z/, "")
+        c = Constraint.new(r.str("contype") == "u" ? "unique" : "exclusion", r.str("conname"), t.name)
+        if r.str("condeferrable") == "t"
+          c.deferrable = r.str("condeferred") == "t" ? "deferred" : "immediate"
+        end
+        if c.kind == "unique"
+          c.columns = Util.split_top(r.str("cols")).map { |col| Util.unquote_ident(col) }
+          c.nulls_not_distinct = defn.start_with?("UNIQUE NULLS NOT DISTINCT")
+        else
+          # EXCLUDE USING gist (elements) WHERE ((predicate))
+          head = defn
+          w = defn.index(" WHERE (")
+          unless w.nil?
+            head = defn[0, w]
+            c.where = defn[(w + 9)..-3]
+          end
+          m = head.match(/\AEXCLUDE USING (\S+) \((.+)\)\z/m)
+          if m.nil?
+            Munagi.warn("cannot parse exclusion constraint `#{c.name}` of `#{t.name}`: #{defn}")
+            next
+          end
+          c.access_method = m[1]
+          c.expression = m[2]
+        end
         t.constraints << c
       end
     end

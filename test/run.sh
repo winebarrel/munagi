@@ -127,6 +127,8 @@ check "duplicate constraints are rejected" "$(error_of 'create_table "a" do |t|\
   "[ERROR] constraint \`c\` of \`a\` is already defined"
 check "enums are PostgreSQL only" "$(error_of 'create_enum "mood", ["sad", "ok"]\n' mysql2://127.0.0.1:1/none)" \
   "[ERROR] $TMP/bad.schema:1: enum types are not supported on mysql; use t.column \"name\", \"enum(...)\""
+check "unique constraints are PostgreSQL only" "$(error_of 'create_table "a" do |t|\n  t.unique_constraint ["x"]\nend\n' mysql2://127.0.0.1:1/none)" \
+  "[ERROR] $TMP/bad.schema:2: unique constraints are not supported on mysql; use a unique index"
 check "unknown options are warned about" "$(error_of 'create_table "a", foo: 1 do |t|\nend\n')" \
   "[WARN] $TMP/bad.schema:1: option \`foo\` is not supported and ignored"
 

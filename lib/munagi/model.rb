@@ -115,7 +115,7 @@ module Munagi
   # A table constraint. kind is check, unique or exclusion. A check or
   # exclusion constraint has an expression; a unique one has columns.
   class Constraint
-    attr_accessor :kind, :name, :table, :expression, :columns, :validate, :deferrable, :using, :where,
+    attr_accessor :kind, :name, :table, :expression, :columns, :validate, :deferrable, :access_method, :where,
                   :nulls_not_distinct
 
     def initialize(kind, name, table)
@@ -126,7 +126,7 @@ module Munagi
       @columns = []
       @validate = true
       @deferrable = nil
-      @using = nil
+      @access_method = nil
       @where = nil
       @nulls_not_distinct = false
     end

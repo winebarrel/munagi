@@ -120,7 +120,7 @@ module Munagi
       end
       @pending_constraints.each do |c|
         t = @schema.tables[c.table]
-        raise Error, "add_check_constraint: table `#{c.table}` is not defined" if t.nil?
+        raise Error, "constraint `#{c.name}`: table `#{c.table}` is not defined" if t.nil?
 
         add_constraint_to(t, c)
       end
@@ -167,6 +167,7 @@ module Munagi
         when "create_table" then create_table(n, path)
         when "add_index" then add_index(n, path)
         when "add_check_constraint" then add_check_constraint(n, path)
+        when "add_unique_constraint", "add_exclusion_constraint" then add_pg_constraint(n, path)
         when "add_foreign_key" then add_foreign_key(n, path)
         when "enable_extension" then enable_extension(n, path)
         when "create_enum" then create_enum(n, path)
@@ -324,6 +325,10 @@ module Munagi
         case n.text
         when "check_constraint"
           add_constraint_to(table, build_check(table.name, arg_str(path, n, args[0], "expression"), opts))
+        when "unique_constraint"
+          add_constraint_to(table, build_unique(table.name, args[0], opts, path, n))
+        when "exclusion_constraint"
+          add_constraint_to(table, build_exclusion(table.name, arg_str(path, n, args[0], "expression"), opts, path, n))
         when "index"
           idx = build_index(table.name, args[0], opts, path, n)
           add_index_to(table, idx)
@@ -402,6 +407,63 @@ module Munagi
       table = arg_str(path, n, args[0], "table name")
       expression = arg_str(path, n, args[1], "expression")
       @pending_constraints << build_check(table, expression, Opts.new(where(path, n), opts_node))
+    end
+
+    # add_unique_constraint "t", ["a"] and add_exclusion_constraint "t", "expr"
+    def add_pg_constraint(n, path)
+      args, opts_node = split_args(n)
+      table = arg_str(path, n, args[0], "table name")
+      opts = Opts.new(where(path, n), opts_node)
+      @pending_constraints << if n.text == "add_unique_constraint"
+                                build_unique(table, args[1], opts, path, n)
+                              else
+                                build_exclusion(table, arg_str(path, n, args[1], "expression"), opts, path, n)
+                              end
+    end
+
+    def build_unique(table, cols_node, opts, path, n)
+      check_constraint_kind("unique", path, n)
+      raise Error, "#{where(path, n)}: columns are missing" if cols_node.nil?
+
+      opts.warn_unknown(%w[name deferrable nulls_not_distinct])
+      cols = if cols_node.kind == "array"
+               cols_node.children.map { |c| arg_str(path, n, c, "column name") }
+             else
+               [arg_str(path, n, cols_node, "column name")]
+             end
+      name = opts.str("name") || Util.default_constraint_name("uniq", "#{table}_#{cols.join("_and_")}_unique")
+      con = Constraint.new("unique", name, table)
+      con.columns = cols
+      con.nulls_not_distinct = opts.bool("nulls_not_distinct", false)
+      con.deferrable = deferrable(opts, path, n)
+      con
+    end
+
+    def build_exclusion(table, expression, opts, path, n)
+      check_constraint_kind("exclusion", path, n)
+      opts.warn_unknown(%w[name using where deferrable])
+      name = opts.str("name") || Util.default_constraint_name("excl", "#{table}_#{expression}_excl")
+      con = Constraint.new("exclusion", name, table)
+      con.expression = expression
+      con.access_method = opts.str("using")
+      con.where = opts.str("where")
+      con.deferrable = deferrable(opts, path, n)
+      con
+    end
+
+    def check_constraint_kind(kind, path, n)
+      return if @d.supports_constraint?(kind)
+
+      raise Error, "#{where(path, n)}: #{kind} constraints are not supported on #{@d.name}; use a unique index"
+    end
+
+    # deferrable: :immediate or :deferred; false or nil for none.
+    def deferrable(opts, path, n)
+      d = opts.node("deferrable")
+      return nil if d.nil? || (d.kind == "kw" && d.text != "true")
+      return d.text if d.literal? && %w[immediate deferred].include?(d.text)
+
+      raise Error, "#{where(path, n)}: `deferrable` must be :immediate, :deferred or false"
     end
 
     def column_index(table, col, opts, path, n)

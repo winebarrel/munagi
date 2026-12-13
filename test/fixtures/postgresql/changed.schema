@@ -31,8 +31,15 @@ end
 create_table "dept_emp", primary_key: ["emp_no", "dept_no"], force: :cascade do |t|
   t.string "dept_no", limit: 4, null: false
   t.integer "emp_no", null: false
+  t.unique_constraint ["emp_no", "dept_no"], deferrable: :deferred, name: "uniq_emp"
 end
 
 add_check_constraint "posts", "char_length(title::text) > 0", name: "title_check", validate: false
 
 add_foreign_key "dept_emp", "divisions", column: "dept_no", primary_key: "dept_no"
+
+create_table "reservations", force: :cascade do |t|
+  t.tsrange "during"
+  t.boolean "cancelled", default: false, null: false
+  t.exclusion_constraint "during WITH &&", where: "NOT cancelled", using: :gist
+end
