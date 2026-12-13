@@ -1,0 +1,12 @@
+# The project may lose a little coverage in a change, such as code that
+# only a failing plugin or database reaches; new code should still be
+# mostly covered.
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 1%
+    patch:
+      default:
+        target: 80%

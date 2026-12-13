@@ -30,6 +30,7 @@ munagi diff Schemafile database.yml
 | `--split` | export each table to its own file |
 | `-t`, `--tables` | only these tables |
 | `--ignore-tables` | skip tables matching these regexps |
+| `--plugin` | extend the Schemafile with this program; may be repeated (see [Plugins](#plugins)) |
 
 `apply` runs the schema changes, then the `execute` statements. On PostgreSQL the schema changes run in one transaction. MySQL cannot roll back DDL, so changes made before a failure stay.
 
@@ -108,6 +109,28 @@ Differences from Ridgepole:
 - The main modes are subcommands: `apply`, `export` and `diff` instead of `-a`, `-e` and `-d`.
 - `--dry-run` prints SQL, not migration code.
 - `char(n)` is exported as `t.column "name", "char(n)"`, not as `t.string`, so that the type is kept.
+
+## Plugins
+
+A plugin handles what an application adds to the Rails schema DSL, such as a column type of its own or a gem's statements. It is a program, run with `ruby` when its name ends in `.rb` (`MUNAGI_RUBY` names another Ruby), and only `--plugin` on the command line names it, so a Schemafile still cannot run code. munagi runs it with the adapter, `postgresql` or `mysql`, in `MUNAGI_ADAPTER`:
+
+- `PLUGIN type NAME` for a column type munagi does not know, in `t.NAME`, `id:` or `type:`: the plugin prints the SQL type. munagi asks once for each type.
+- `PLUGIN call top`, or `PLUGIN call table NAME` in the body of table NAME, for a statement munagi does not know: munagi writes the statement's source to the plugin, which prints the Schemafile that replaces it. That Schemafile is not expanded again.
+
+A plugin exits with 1 to leave the request to the next plugin, or to munagi, which reports the statement as unsupported. Any other failure is an error. `export` does not use plugins: it prints what the database has, such as `t.binary` for a type a plugin mapped.
+
+```ruby
+# uuid.rb: store uuid columns as binary(16) on MySQL
+exit 1 unless ARGV == %w[type uuid] && ENV["MUNAGI_ADAPTER"] == "mysql"
+
+puts "binary(16)"
+```
+
+```sh
+munagi apply -c database.yml -f Schemafile --plugin uuid.rb
+```
+
+`test/oss/plugins` has a plugin that turns `create_trigger` of the hair_trigger gem into `execute` statements.
 
 ## Build
 

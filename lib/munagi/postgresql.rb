@@ -338,16 +338,20 @@ module Munagi
       ["CREATE #{"MATERIALIZED " if v.materialized}VIEW #{quote(v.name)} AS\n#{v.definition}"]
     end
 
-    # pg_get_viewdef() and pg_get_expr() print in a layout that differs
-    # between versions: before 16 they add parentheses. What looks changed
-    # is made again in a transaction that is rolled back, and printed again;
-    # when that is what the database has, it is the same. When it cannot be
-    # made, as when a view uses a new table, it is left as it is.
+    # pg_get_viewdef(), pg_get_expr(), pg_get_constraintdef() and
+    # pg_get_indexdef() print in a layout that differs between versions:
+    # before 16 they add parentheses. What looks changed is made again in a
+    # transaction that is rolled back, and printed again; when that is what
+    # the database has, it is the same. When it cannot be made, as when a
+    # view uses a new table, it is left as it is.
     def normalize(db, current, dsl)
       dsl.views.each_key do |n|
         v = dsl.views[n]
         cur = current.views[n]
-        next if cur.nil? || cur.same?(v)
+        next if cur.nil?
+
+        v.indexes.each { |i| normalize_index(db, n, cur.index(i.name), i) }
+        next if cur.same?(v)
 
         d = rolled_back(db, ["CREATE TEMPORARY VIEW munagi_normalized AS\n#{v.definition}"],
                         "SELECT pg_get_viewdef('munagi_normalized'::regclass, true) AS def")
@@ -355,8 +359,54 @@ module Munagi
       end
       dsl.tables.each_key do |n|
         cur = current.tables[n]
-        dsl.tables[n].columns.each { |c| normalize_generated(db, cur, c) } unless cur.nil?
+        next if cur.nil?
+
+        t = dsl.tables[n]
+        t.columns.each { |c| normalize_generated(db, cur, c) }
+        t.constraints.each { |c| normalize_check(db, cur, c) }
+        t.indexes.each { |i| normalize_index(db, n, cur.index(i.name), i) }
       end
+    end
+
+    def normalize_check(db, table, c)
+      old = table.constraint(c.name)
+      return if c.kind != "check" || old.nil? || old.kind != "check" || same_expression?(old.expression, c.expression)
+
+      d = rolled_back(db, ["CREATE TEMPORARY TABLE munagi_normalized (LIKE #{quote(table.name)})",
+                           "ALTER TABLE munagi_normalized ADD CONSTRAINT munagi_check CHECK (#{c.expression}) NOT VALID"],
+                      "SELECT pg_get_constraintdef(oid, true) AS def FROM pg_constraint " \
+                      "WHERE conrelid = 'munagi_normalized'::regclass AND conname = 'munagi_check'")
+      return if d.nil?
+
+      m = d.match(/\ACHECK \((.+)\)( NOT VALID)?\z/m)
+      c.expression = old.expression if !m.nil? && same_expression?(m[1], old.expression)
+    end
+
+    # An index on `relation`, a table or a materialized view, made again on
+    # a temporary table with its columns.
+    def normalize_index(db, relation, old, i)
+      return if old.nil? || same_index?(old, i)
+
+      tmp = Index.new("munagi_index", "munagi_normalized")
+      tmp.columns = i.columns
+      tmp.expression = i.expression
+      tmp.unique = i.unique
+      tmp.access_method = i.access_method
+      tmp.where = i.where
+      tmp.orders = i.orders
+      tmp.opclasses = i.opclasses
+      d = rolled_back(db, ["CREATE TEMPORARY TABLE munagi_normalized (LIKE #{quote(relation)})"] + create_index(tmp),
+                      "SELECT pg_get_indexdef('munagi_index'::regclass) AS def")
+      return if d.nil?
+
+      parsed = parse_index(old.name, old.table, d)
+      return if parsed.nil? || !same_index?(old, parsed)
+
+      i.columns = old.columns
+      i.expression = old.expression
+      i.where = old.where
+      i.orders = old.orders
+      i.opclasses = old.opclasses
     end
 
     def normalize_generated(db, table, c)

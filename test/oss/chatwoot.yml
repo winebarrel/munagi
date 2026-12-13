@@ -1,0 +1,5 @@
+desc: "Customer support platform"
+repo: chatwoot/chatwoot
+ref: f2f360b04947dfc5005644cadec5d7f674633f52
+adapter: postgresql
+plugins: [hair_trigger.rb]
