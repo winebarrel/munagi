@@ -1,10 +1,19 @@
-desc: "A circular require is an error"
+desc: "A circular require is an error, also when the paths are spelled differently"
 files:
   Schemafile: |
     require "Schemafile"
+  main.schema: |
+    create_table "a", force: :cascade do |t|
+    end
+    require "main.schema"
 steps:
   - run: apply -c postgres://127.0.0.1:1/none
     status: 1
     stdout: ""
     stderr: |
       [ERROR] ./Schemafile: circular require
+  - run: apply -c postgres://127.0.0.1:1/none -f main.schema
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] ./main.schema: circular require

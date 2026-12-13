@@ -137,9 +137,13 @@ module Munagi
 
     def eval_file(path)
       raise Error, "#{path}: file not found" unless File.exist?(path)
-      raise Error, "#{path}: circular require" if @loading.include?(path)
 
-      @loading << path
+      # The same file may be named by different paths: Schemafile and
+      # ./Schemafile.
+      full = File.expand_path(path)
+      raise Error, "#{path}: circular require" if @loading.include?(full)
+
+      @loading << full
       eval_source(File.read(path), path)
       @loading.pop
     end
