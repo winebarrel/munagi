@@ -1,0 +1,21 @@
+desc: "A JSON default is made of strings, numbers, booleans, nil, arrays and hashes with string keys"
+files:
+  key.schema: |
+    create_table "t", force: :cascade do |t|
+      t.jsonb "j", default: { 1 => "a" }
+    end
+  value.schema: |
+    create_table "t", force: :cascade do |t|
+      t.jsonb "j", default: { "a" => -> { "now()" } }
+    end
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none -f key.schema
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] key.schema:2: a JSON object key must be a string
+  - run: apply -c postgres://127.0.0.1:1/none -f value.schema
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] value.schema:2: unsupported JSON default: lambda

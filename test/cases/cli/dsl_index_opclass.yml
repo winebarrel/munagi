@@ -1,0 +1,13 @@
+desc: "opclass is a symbol or a hash"
+files:
+  Schemafile: |
+    create_table "t", force: :cascade do |t|
+      t.string "s"
+      t.index ["s"], opclass: 1
+    end
+steps:
+  - run: apply -c postgres://127.0.0.1:1/none
+    status: 1
+    stdout: ""
+    stderr: |
+      [ERROR] Schemafile:3: `opclass` must be a symbol or a hash

@@ -1,0 +1,17 @@
+desc: "A check constraint made valid is validated; one made validate: false stays as it is"
+from: |
+  create_table "items", force: :cascade do |t|
+    t.integer "qty"
+    t.integer "price"
+    t.check_constraint "qty > 0", name: "chk_qty", validate: false
+    t.check_constraint "price > 0", name: "chk_price"
+  end
+to: |
+  create_table "items", force: :cascade do |t|
+    t.integer "qty"
+    t.integer "price"
+    t.check_constraint "qty > 0", name: "chk_qty"
+    t.check_constraint "price > 0", name: "chk_price", validate: false
+  end
+sql: |
+  ALTER TABLE "items" VALIDATE CONSTRAINT "chk_qty";
