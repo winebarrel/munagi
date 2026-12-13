@@ -1,24 +1,15 @@
 module Munagi
   module Util
-    def self.quote_ident(name)
-      "\"" + name.gsub("\"", "\"\"") + "\""
-    end
-
-    def self.quote_literal(s)
-      "'" + s.gsub("'", "''") + "'"
-    end
-
-    def self.array_element(s)
-      return s if s.match?(/\A[^\s{},"\\]+\z/) && s.downcase != "null"
-
-      "\"" + s.gsub("\\", "\\\\\\\\").gsub("\"", "\\\\\"") + "\""
-    end
-
     def self.unquote_ident(s)
       s = s.strip
       return s[1..-2].gsub("\"\"", "\"") if s.length >= 2 && s.start_with?("\"") && s.end_with?("\"")
 
       s
+    end
+
+    # A hash key as written in Ruby: title: or "odd key":
+    def self.symbol_key(k)
+      k.match?(/\A[a-z_]\w*\z/) ? k : k.inspect
     end
 
     def self.squish(s)

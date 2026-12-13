@@ -1,18 +1,47 @@
 module Munagi
-  # Turn the -c argument into a libpq connection string. It may be a
-  # postgres:// URL, a libpq keyword string, a YAML file in database.yml
-  # style or an inline YAML string.
+  # Where to connect. For PostgreSQL only conninfo is used; for MySQL the
+  # other fields.
+  class ConnSpec
+    attr_accessor :adapter, :conninfo, :host, :user, :password, :database, :port, :socket
+
+    def initialize(adapter)
+      @adapter = adapter
+      @conninfo = ""
+      @host = ""
+      @user = ""
+      @password = ""
+      @database = ""
+      @port = 0
+      @socket = ""
+    end
+
+    def dialect
+      @adapter == "mysql" ? MySQL.new : PostgreSQL.new
+    end
+  end
+
+  # Turn the -c argument into a ConnSpec. It may be a URL
+  # (postgres://, mysql2://, trilogy://), a libpq keyword string, a YAML
+  # file in database.yml style or an inline YAML string.
   module Config
-    KEYS = {
+    PG_KEYS = {
       "host" => "host", "hostaddr" => "hostaddr", "port" => "port", "database" => "dbname", "dbname" => "dbname",
       "username" => "user", "user" => "user", "password" => "password", "sslmode" => "sslmode",
       "sslcert" => "sslcert", "sslkey" => "sslkey", "sslrootcert" => "sslrootcert",
       "connect_timeout" => "connect_timeout", "application_name" => "application_name", "options" => "options",
     }.freeze
 
-    def self.conninfo(conf, env)
-      return conf if conf.match?(/\Apostgres(ql)?:\/\//)
-      return conf if conf.match?(/\A\s*\w+\s*=/)
+    MYSQL_ADAPTERS = %w[mysql mysql2 trilogy].freeze
+    PG_ADAPTERS = %w[postgresql postgres postgis].freeze
+
+    def self.load(conf, env)
+      return from_url(conf) if conf.match?(/\A[a-z0-9]+:\/\//)
+
+      if conf.match?(/\A\s*\w+\s*=/)
+        spec = ConnSpec.new("postgresql")
+        spec.conninfo = conf
+        return spec
+      end
 
       text = File.exist?(conf) ? expand_erb(File.read(conf)) : conf
       yaml = YAML.safe_load(text)
@@ -23,22 +52,63 @@ module Munagi
       from_hash(h)
     end
 
-    def self.from_hash(h)
-      adapter = h["adapter"]
-      if !adapter.nil? && !%w[postgresql postgis].include?(adapter.to_s)
-        raise Error, "unsupported adapter: #{adapter}"
+    def self.from_url(url)
+      m = url.match(/\A([a-z0-9]+):\/\/(?:([^:@\/]*)(?::([^@\/]*))?@)?([^:\/?]*)(?::(\d+))?(?:\/([^?]*))?(?:\?(.*))?\z/)
+      raise Error, "invalid URL: #{url}" if m.nil?
+
+      scheme = m[1]
+      if PG_ADAPTERS.include?(scheme) || scheme == "postgres"
+        spec = ConnSpec.new("postgresql")
+        spec.conninfo = scheme == "postgresql" || scheme == "postgres" ? url : url.sub(/\A[a-z0-9]+:/, "postgres:")
+        return spec
       end
-      return h["url"].to_s unless h["url"].nil?
+      raise Error, "unsupported adapter: #{scheme}" unless MYSQL_ADAPTERS.include?(scheme)
+
+      spec = ConnSpec.new("mysql")
+      spec.user = decode(m[2] || "")
+      spec.password = decode(m[3] || "")
+      spec.host = decode(m[4] || "")
+      spec.port = (m[5] || "0").to_i
+      spec.database = decode(m[6] || "")
+      (m[7] || "").split("&").each do |kv|
+        k, v = kv.split("=", 2)
+        spec.socket = decode(v || "") if k == "socket"
+      end
+      spec
+    end
+
+    def self.decode(s)
+      s.gsub(/%([0-9A-Fa-f]{2})/) { $1.to_i(16).chr }
+    end
+
+    def self.from_hash(h)
+      adapter = (h["adapter"] || "postgresql").to_s
+      if MYSQL_ADAPTERS.include?(adapter)
+        return from_url(h["url"].to_s) unless h["url"].nil?
+
+        spec = ConnSpec.new("mysql")
+        spec.host = (h["host"] || "").to_s
+        spec.user = (h["username"] || h["user"] || "").to_s
+        spec.password = (h["password"] || "").to_s
+        spec.database = (h["database"] || "").to_s
+        spec.port = (h["port"] || 0).to_s.to_i
+        spec.socket = (h["socket"] || "").to_s
+        return spec
+      end
+      raise Error, "unsupported adapter: #{adapter}" unless PG_ADAPTERS.include?(adapter)
+      return from_url(h["url"].to_s) unless h["url"].nil?
 
       parts = []
       h.keys.each do |k|
-        key = KEYS[k.to_s]
+        key = PG_KEYS[k.to_s]
         next if key.nil? || h[k].nil?
 
         v = h[k].to_s.gsub("\\", "\\\\\\\\").gsub("'", "\\\\'")
         parts << "#{key}='#{v}'"
       end
-      parts.join(" ")
+      spec = ConnSpec.new("postgresql")
+      spec.conninfo = parts.join(" ")
+      spec
     end
 
     def self.expand_erb(text)

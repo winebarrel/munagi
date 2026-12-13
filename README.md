@@ -1,6 +1,6 @@
 # munagi
 
-munagi is a schema management tool for PostgreSQL in the style of [Ridgepole](https://github.com/ridgepole/ridgepole). It is compiled to a native binary with [Spinel](https://github.com/matz/spinel), so it needs neither Ruby nor Rails at run time.
+munagi is a schema management tool for PostgreSQL and MySQL in the style of [Ridgepole](https://github.com/ridgepole/ridgepole). It is compiled to a native binary with [Spinel](https://github.com/matz/spinel), so it needs neither Ruby nor Rails at run time.
 
 The Schemafile uses the Rails schema DSL. munagi reads it with prism and evaluates only declarations, so it cannot run arbitrary Ruby: no variables, loops or method definitions.
 
@@ -13,7 +13,7 @@ munagi apply -c database.yml -f Schemafile
 munagi diff Schemafile database.yml
 ```
 
-`-c` takes a database.yml style file, an inline YAML string, a `postgres://` URL or a libpq keyword string. In a YAML file, `<%= ENV["NAME"] %>` and `<%= ENV.fetch("NAME", "default") %>` are expanded. Other ERB is an error.
+`-c` takes a database.yml style file, an inline YAML string, a URL (`postgres://`, `mysql2://` or `trilogy://`) or a libpq keyword string. The `adapter` of a YAML config chooses the database: `postgresql`, `mysql2` or `trilogy`. In a YAML file, `<%= ENV["NAME"] %>` and `<%= ENV.fetch("NAME", "default") %>` are expanded. Other ERB is an error.
 
 | option | |
 |---|---|
@@ -27,17 +27,20 @@ munagi diff Schemafile database.yml
 | `-t`, `--tables` | only these tables |
 | `--ignore-tables` | skip tables matching these regexps |
 
-`apply` runs all schema changes in one transaction, then runs `execute` statements. `diff` exits with 1 when the sources differ.
+`apply` runs the schema changes, then the `execute` statements. On PostgreSQL the schema changes run in one transaction. MySQL cannot roll back DDL, so changes made before a failure stay.
+
+`diff` exits with 1 when the sources differ. To compare two Schemafiles, give `-c` to tell the database type.
+
+## Client libraries
+
+munagi loads libpq or libmysqlclient (or MariaDB Connector/C) when it connects, so only the library of the database in use has to be installed. If it is not found in the usual places, set `MUNAGI_LIBPQ` or `MUNAGI_LIBMYSQLCLIENT` to its path.
 
 ## Schemafile
 
 ```ruby
-enable_extension "pgcrypto"
-
 create_table "users", comment: "users", force: :cascade do |t|
   t.string "name", limit: 255, null: false
   t.decimal "score", precision: 10, scale: 2
-  t.text "tags", default: [], array: true
   t.datetime "joined_at", default: -> { "CURRENT_TIMESTAMP" }
   t.timestamps
   t.index ["name"], name: "idx_name", unique: true
@@ -58,10 +61,21 @@ A Rails `db/schema.rb` can be applied as is.
 Supported:
 
 - `create_table` with `id`, `primary_key`, `comment` and `force`
-- Rails column types, PostgreSQL types such as `jsonb`, `uuid`, `inet` and `citext`, and `t.column "name", "<sql type>"`
-- column options `limit`, `precision`, `scale`, `null`, `default` (including lambdas), `array`, `comment` and `index`
-- `t.references`, `t.timestamps`, `t.index` and `add_index` with `name`, `unique`, `using`, `where` and `order`
-- `add_foreign_key`, `enable_extension`, `execute` without a condition block, `require`
+- Rails column types and `t.column "name", "<sql type>"`
+- column options `limit`, `precision`, `scale`, `null`, `default` (including lambdas), `comment` and `index`
+- `t.references`, `t.timestamps`, `t.index` and `add_index` with `name`, `unique`, `where` and `order`
+- `add_foreign_key`, `execute` without a condition block, `require`
+
+PostgreSQL:
+
+- types such as `jsonb`, `uuid`, `inet` and `citext`, the `array` column option, `enable_extension`, and `using` for indexes
+
+MySQL (8.0 or later):
+
+- table options `charset`, `collation` and `options: "ENGINE=..."`; they are used when a table is created, and a difference is only warned about
+- column options `unsigned`, `size` for text and binary, and `collation`; a column `collation` is compared only when the Schemafile gives it
+- index options `length` and `type: :fulltext` or `:spatial`
+- an index MySQL creates for a foreign key need not be declared
 
 Not supported yet: views, enums, check constraints, partitions, table renames (`renamed_from`) and primary key changes.
 
@@ -69,18 +83,20 @@ Differences from Ridgepole:
 
 - The main modes are subcommands: `apply`, `export` and `diff` instead of `-a`, `-e` and `-d`.
 - `--dry-run` prints SQL, not migration code.
-- `character(n)` is exported as `t.column "name", "character(n)"`, not as `t.string`, so that the type is kept.
+- `char(n)` is exported as `t.column "name", "char(n)"`, not as `t.string`, so that the type is kept.
 
 ## Build
 
-munagi needs a Spinel checkout built with `make deps && make`, and libpq.
+munagi needs a Spinel checkout built with `make deps && make`.
 
 ```sh
 make SPINEL_DIR=/path/to/spinel
 ```
 
-Tests need a PostgreSQL server and `psql`. The database in the URL is dropped and recreated.
+Tests need a database server for each adapter to test, with `psql` or `mysql` in PATH. The database in each URL is dropped and recreated.
 
 ```sh
-MUNAGI_TEST_URL=postgres://postgres:pass@127.0.0.1:5432/munagi_test make test
+MUNAGI_TEST_PG_URL=postgres://postgres:pass@127.0.0.1:5432/munagi_test \
+MUNAGI_TEST_MYSQL_URL=mysql2://root:pass@127.0.0.1:3306/munagi_test \
+make test
 ```

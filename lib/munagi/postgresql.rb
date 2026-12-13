@@ -1,0 +1,506 @@
+module Munagi
+  class PostgreSQL < Dialect
+    SAME_NAME = %w[
+      boolean date text bigint money json jsonb uuid inet cidr macaddr macaddr8 citext hstore ltree xml
+      tsvector tsquery point line lseg box path polygon circle interval daterange int4range int8range
+      numrange tsrange tstzrange oid
+    ].freeze
+
+    ALIASES = {
+      "varchar" => "character varying",
+      "char" => "character",
+      "int" => "integer",
+      "int4" => "integer",
+      "int8" => "bigint",
+      "int2" => "smallint",
+      "bool" => "boolean",
+      "float8" => "double precision",
+      "float4" => "real",
+      "decimal" => "numeric",
+      "timestamp" => "timestamp without time zone",
+      "timestamptz" => "timestamp with time zone",
+      "time" => "time without time zone",
+      "timetz" => "time with time zone",
+      "varbit" => "bit varying",
+    }.freeze
+
+    TYPES = (COMMON_TYPES + %w[timestamptz bit bit_varying serial bigserial] + SAME_NAME).uniq.freeze
+
+    def name
+      "postgresql"
+    end
+
+    def column_types
+      TYPES
+    end
+
+    def quote(name)
+      "\"" + name.gsub("\"", "\"\"") + "\""
+    end
+
+    def transactional?
+      true
+    end
+
+    def pk_default(type)
+      type == "uuid" ? "gen_random_uuid()" : nil
+    end
+
+    def serial_integer_id
+      "id: :serial"
+    end
+
+    # Types are kept in the form format_type() prints, such as
+    # "character varying(255)".
+    def to_sql(spec)
+      limit = spec.limit
+      precision = spec.precision
+      case spec.type
+      when "string"
+        limit ? "character varying(#{limit})" : "character varying"
+      when "integer"
+        return "smallint" if limit && limit <= 2
+        return "bigint" if limit && limit > 4
+
+        "integer"
+      when "float"
+        limit && limit <= 24 ? "real" : "double precision"
+      when "decimal", "numeric"
+        return "numeric" if precision.nil? || precision < 0
+
+        "numeric(#{precision},#{spec.scale || 0})"
+      when "datetime", "timestamp"
+        temporal("timestamp", "without", precision, 6)
+      when "timestamptz"
+        temporal("timestamp", "with", precision, 6)
+      when "time"
+        temporal("time", "without", precision, -1)
+      when "binary"
+        "bytea"
+      when "bit"
+        "bit(#{limit || 1})"
+      when "bit_varying"
+        limit ? "bit varying(#{limit})" : "bit varying"
+      else
+        return spec.type if SAME_NAME.include?(spec.type)
+
+        raise Error, "unknown column type: #{spec.type}"
+      end
+    end
+
+    def temporal(base, zone, precision, default)
+      p = precision.nil? ? -1 : (precision < 0 ? default : precision)
+      p < 0 ? "#{base} #{zone} time zone" : "#{base}(#{p}) #{zone} time zone"
+    end
+
+    def canonical(sql)
+      s = Util.squish(sql.downcase)
+      m = s.match(/\A([a-z0-9 ]+?)\s*(\(.*\))?\z/)
+      return s if m.nil?
+
+      base = m[1]
+      args = (m[2] || "").gsub(" ", "")
+      base = ALIASES[base] || base
+      if (z = base.match(/\A(timestamp|time) (with|without) time zone\z/))
+        return "#{z[1]}#{args} #{z[2]} time zone"
+      end
+      return "numeric(#{args[1..-2]},0)" if base == "numeric" && !args.empty? && !args.include?(",")
+
+      base + args
+    end
+
+    def numeric?(sql)
+      s = canonical(sql)
+      %w[smallint integer bigint real double\ precision].include?(s) || s.start_with?("numeric")
+    end
+
+    def from_sql(sql)
+      s = canonical(sql)
+      return DumpType.new("integer", ["limit: 2"]) if s == "smallint"
+      return DumpType.new("integer", []) if s == "integer"
+      return DumpType.new("float", ["limit: 24"]) if s == "real"
+      return DumpType.new("float", []) if s == "double precision"
+      return DumpType.new("binary", []) if s == "bytea"
+      return DumpType.new("string", []) if s == "character varying"
+      return DumpType.new("decimal", []) if s == "numeric"
+      return DumpType.new("bit_varying", []) if s == "bit varying"
+      return DumpType.new(s, []) if SAME_NAME.include?(s)
+
+      if (m = s.match(/\Acharacter varying\((\d+)\)\z/))
+        return DumpType.new("string", ["limit: #{m[1]}"])
+      end
+      if (m = s.match(/\Anumeric\((\d+),(\d+)\)\z/))
+        opts = ["precision: #{m[1]}"]
+        opts << "scale: #{m[2]}" if m[2] != "0"
+        return DumpType.new("decimal", opts)
+      end
+      if (m = s.match(/\Abit\((\d+)\)\z/))
+        return DumpType.new("bit", ["limit: #{m[1]}"])
+      end
+      if (m = s.match(/\Abit varying\((\d+)\)\z/))
+        return DumpType.new("bit_varying", ["limit: #{m[1]}"])
+      end
+      if (m = s.match(/\A(timestamp|time)(\((\d+)\))? (with|without) time zone\z/))
+        if m[1] == "time"
+          return DumpType.new("time", m[3] ? ["precision: #{m[3]}"] : []) if m[4] == "without"
+        else
+          type = m[4] == "with" ? "timestamptz" : "datetime"
+          return DumpType.new(type, []) if m[3] == "6"
+
+          return DumpType.new(type, m[3] ? ["precision: #{m[3]}"] : ["precision: nil"])
+        end
+      end
+
+      DumpType.new("column", [], sql)
+    end
+
+    def value_sql(v)
+      return literal("{" + v.items.map { |i| array_element(i) }.join(",") + "}") if v.kind == "array"
+
+      super
+    end
+
+    def array_element(s)
+      return s if s.match?(/\A[^\s{},"\\]+\z/) && s.downcase != "null"
+
+      "\"" + s.gsub("\\", "\\\\\\\\").gsub("\"", "\\\\\"") + "\""
+    end
+
+    # DDL
+
+    def create_extension(name)
+      ["CREATE EXTENSION IF NOT EXISTS #{quote(name)}"]
+    end
+
+    def column_type(c)
+      if c.serial? && !c.array
+        case canonical(c.sql_type)
+        when "smallint" then return "smallserial"
+        when "integer" then return "serial"
+        when "bigint" then return "bigserial"
+        end
+      end
+      c.full_type
+    end
+
+    def column_def(c)
+      s = "#{quote(c.name)} #{column_type(c)}"
+      d = c.default
+      s += " DEFAULT #{value_sql(d)}" if !d.nil? && !d.serial?
+      s += " NOT NULL" unless c.null
+      s
+    end
+
+    def comment_column(table, column, comment)
+      "COMMENT ON COLUMN #{quote(table)}.#{quote(column)} IS #{comment.nil? ? 'NULL' : literal(comment)}"
+    end
+
+    def create_table(t)
+      defs = t.columns.map { |c| "  " + column_def(c) }
+      defs << "  PRIMARY KEY (" + t.primary_key.map { |c| quote(c) }.join(", ") + ")" unless t.primary_key.empty?
+      sqls = ["CREATE TABLE #{quote(t.name)} (\n" + defs.join(",\n") + "\n)"]
+      sqls << "COMMENT ON TABLE #{quote(t.name)} IS #{literal(t.comment)}" unless t.comment.nil?
+      t.columns.each do |c|
+        sqls << comment_column(t.name, c.name, c.comment) unless c.comment.nil?
+      end
+      sqls
+    end
+
+    def add_column(t, c)
+      sqls = ["ALTER TABLE #{quote(t.name)} ADD COLUMN #{column_def(c)}"]
+      sqls << comment_column(t.name, c.name, c.comment) unless c.comment.nil?
+      sqls
+    end
+
+    def alter_column(t, current, desired)
+      table = quote(t.name)
+      col = quote(desired.name)
+      sqls = []
+      sqls << "ALTER TABLE #{table} ALTER COLUMN #{col} TYPE #{desired.full_type}" unless same_type?(current, desired)
+
+      unless same_default?(current, desired)
+        d = desired.default
+        if current.serial? || (!d.nil? && d.serial?)
+          Munagi.warn("default of `#{t.name}.#{desired.name}` differs, but munagi does not change serial columns")
+        elsif d.nil?
+          sqls << "ALTER TABLE #{table} ALTER COLUMN #{col} DROP DEFAULT"
+        else
+          sqls << "ALTER TABLE #{table} ALTER COLUMN #{col} SET DEFAULT #{value_sql(d)}"
+        end
+      end
+
+      if current.null != desired.null
+        sqls << "ALTER TABLE #{table} ALTER COLUMN #{col} #{desired.null ? 'DROP' : 'SET'} NOT NULL"
+      end
+      sqls << comment_column(t.name, desired.name, desired.comment) if current.comment != desired.comment
+      sqls
+    end
+
+    def create_index(i)
+      cols = if i.expression.nil?
+               i.columns.map { |c| i.orders[c] == "desc" ? "#{quote(c)} DESC" : quote(c) }.join(", ")
+             else
+               i.expression
+             end
+      s = "CREATE #{i.unique ? 'UNIQUE ' : ''}INDEX #{quote(i.name)} ON #{quote(i.table)} USING #{i.access_method} (#{cols})"
+      s += " WHERE #{i.where}" unless i.where.nil?
+      [s]
+    end
+
+    def drop_index(i)
+      ["DROP INDEX #{quote(i.name)}"]
+    end
+
+    def table_comment(t)
+      ["COMMENT ON TABLE #{quote(t.name)} IS #{t.comment.nil? ? 'NULL' : literal(t.comment)}"]
+    end
+
+    def drop_foreign_key(fk)
+      ["ALTER TABLE #{quote(fk.from_table)} DROP CONSTRAINT #{quote(fk.name)}"]
+    end
+
+    # Schemafile output
+
+    def index_options(i)
+      i.access_method == "btree" ? [] : ["using: :#{i.access_method}"]
+    end
+
+    # Reading the schema
+
+    def introspect(db)
+      schema = Schema.new
+      db.query("SELECT extname FROM pg_extension ORDER BY extname").each do |r|
+        schema.extensions << r.str("extname")
+      end
+      load_tables(db, schema)
+      load_columns(db, schema)
+      load_primary_keys(db, schema)
+      load_indexes(db, schema)
+      load_foreign_keys(db, schema)
+      schema
+    end
+
+    private
+
+    def load_tables(db, schema)
+      db.query(<<~SQL).each do |r|
+        SELECT c.relname, obj_description(c.oid, 'pg_class') AS comment
+        FROM pg_class c
+        WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind IN ('r', 'p')
+        ORDER BY c.relname
+      SQL
+        t = Table.new(r.str("relname"))
+        t.comment = r["comment"]
+        schema.tables[t.name] = t
+      end
+    end
+
+    def load_columns(db, schema)
+      db.query(<<~SQL).each do |r|
+        SELECT c.relname, a.attname,
+               format_type(a.atttypid, a.atttypmod) AS type,
+               a.attndims > 0 OR t.typcategory = 'A' AS is_array,
+               format_type(CASE WHEN t.typcategory = 'A' THEN t.typelem ELSE a.atttypid END, a.atttypmod) AS elem_type,
+               a.attnotnull, a.attidentity,
+               pg_get_expr(d.adbin, d.adrelid) AS default,
+               col_description(a.attrelid, a.attnum) AS comment
+        FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid
+        JOIN pg_type t ON t.oid = a.atttypid
+        LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+        WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind IN ('r', 'p')
+          AND a.attnum > 0 AND NOT a.attisdropped
+        ORDER BY c.relname, a.attnum
+      SQL
+        t = schema.tables[r.str("relname")]
+        next if t.nil?
+
+        is_array = r.str("is_array") == "t"
+        col = Column.new(r.str("attname"), is_array ? r.str("elem_type") : r.str("type"))
+        col.array = is_array
+        col.null = r.str("attnotnull") != "t"
+        col.comment = r["comment"]
+        col.default = if r.str("attidentity") != ""
+                        Value.new("serial", "")
+                      else
+                        parse_default(r["default"], is_array)
+                      end
+        t.columns << col
+      end
+    end
+
+    def parse_default(d, is_array)
+      return nil if d.nil?
+      return Value.new("serial", "") if d.match?(/\Anextval\('.*'::regclass\)\z/)
+      return nil if d.start_with?("NULL::")
+      return Value.new("bool", d) if d == "true" || d == "false"
+
+      if (m = d.match(/\A\(?(-?\d+)\)?\z/))
+        return Value.new("int", m[1])
+      end
+      if (m = d.match(/\A\(?(-?\d+\.\d+)\)?\z/))
+        return Value.new("float", m[1])
+      end
+      if (m = d.match(/\A'((?:[^']|'')*)'(::[a-z][\w ".\[\]()]*)?\z/m))
+        s = m[1].gsub("''", "'")
+        if is_array
+          items = parse_array(s)
+          return Value.new("array", "", items) unless items.nil?
+        end
+        return Value.new("str", s)
+      end
+
+      Value.new("expr", d)
+    end
+
+    # Parse a one-dimensional array literal such as {a,"b c"}.
+    def parse_array(s)
+      return nil unless s.start_with?("{") && s.end_with?("}")
+
+      body = s[1..-2]
+      return [] if body.empty?
+
+      items = []
+      cur = +""
+      quoted = false
+      i = 0
+      while i < body.length
+        c = body[i]
+        if quoted
+          if c == "\\"
+            i += 1
+            cur << body[i]
+          elsif c == "\""
+            quoted = false
+          else
+            cur << c
+          end
+        elsif c == "\""
+          quoted = true
+        elsif c == ","
+          items << cur
+          cur = +""
+        elsif c == "{"
+          return nil
+        else
+          cur << c
+        end
+        i += 1
+      end
+      items << cur
+      items
+    end
+
+    def load_primary_keys(db, schema)
+      db.query(<<~SQL).each do |r|
+        SELECT c.relname, a.attname
+        FROM pg_index i
+        JOIN pg_class c ON c.oid = i.indrelid
+        JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+        WHERE i.indisprimary AND c.relnamespace = current_schema()::regnamespace
+        ORDER BY c.relname, array_position(i.indkey::int2[], a.attnum)
+      SQL
+        t = schema.tables[r.str("relname")]
+        t.primary_key << r.str("attname") unless t.nil?
+      end
+    end
+
+    def load_indexes(db, schema)
+      db.query(<<~SQL).each do |r|
+        SELECT c.relname, ic.relname AS name, pg_get_indexdef(i.indexrelid) AS def
+        FROM pg_index i
+        JOIN pg_class c ON c.oid = i.indrelid
+        JOIN pg_class ic ON ic.oid = i.indexrelid
+        WHERE NOT i.indisprimary AND c.relnamespace = current_schema()::regnamespace
+        ORDER BY c.relname, ic.relname
+      SQL
+        t = schema.tables[r.str("relname")]
+        next if t.nil?
+
+        idx = parse_index(r.str("name"), t.name, r.str("def"))
+        if idx.nil?
+          Munagi.warn("cannot parse index `#{r.str('name')}` of `#{t.name}`: #{r.str('def')}")
+        else
+          t.indexes << idx
+        end
+      end
+    end
+
+    def parse_index(name, table, defn)
+      m = defn.match(/\ACREATE (UNIQUE )?INDEX \S+ ON \S+ USING (\w+) \(/)
+      return nil if m.nil?
+
+      rest = defn[m[0].length..]
+      depth = 1
+      i = 0
+      while i < rest.length && depth > 0
+        depth += 1 if rest[i] == "("
+        depth -= 1 if rest[i] == ")"
+        i += 1
+      end
+      list = rest[0, i - 1]
+      tail = rest[i..].strip
+
+      idx = Index.new(name, table)
+      idx.unique = !m[1].nil?
+      idx.access_method = m[2]
+      unless tail.empty?
+        w = tail.match(/\AWHERE (.*)\z/m)
+        return nil if w.nil?
+
+        idx.where = Util.squish_parens(w[1])
+      end
+
+      simple = true
+      cols = []
+      Util.split_top(list).each do |elem|
+        em = elem.match(/\A("(?:[^"]|"")+"|\w+)( DESC)?\z/)
+        if em.nil?
+          simple = false
+          break
+        end
+        c = Util.unquote_ident(em[1])
+        cols << c
+        idx.orders[c] = "desc" unless em[2].nil?
+      end
+      if simple
+        idx.columns = cols
+      else
+        idx.orders = {}
+        idx.expression = list
+      end
+      idx
+    end
+
+    ACTIONS = { "CASCADE" => "cascade", "SET NULL" => "nullify", "RESTRICT" => "restrict" }.freeze
+
+    def load_foreign_keys(db, schema)
+      db.query(<<~SQL).each do |r|
+        SELECT con.conname, c.relname, pg_get_constraintdef(con.oid) AS def
+        FROM pg_constraint con
+        JOIN pg_class c ON c.oid = con.conrelid
+        WHERE con.contype = 'f' AND c.relnamespace = current_schema()::regnamespace
+        ORDER BY c.relname, con.conname
+      SQL
+        defn = r.str("def")
+        m = defn.match(/\AFOREIGN KEY \((.+?)\) REFERENCES (.+?)\((.+?)\)(.*)\z/)
+        if m.nil?
+          Munagi.warn("cannot parse foreign key `#{r.str('conname')}`: #{defn}")
+          next
+        end
+        to = Util.unquote_ident(m[2].sub(/\A(public|"public")\./, ""))
+        fk = ForeignKey.new(r.str("conname"), r.str("relname"), to)
+        fk.columns = Util.split_top(m[1]).map { |c| Util.unquote_ident(c) }
+        fk.primary_key = Util.split_top(m[3]).map { |c| Util.unquote_ident(c) }
+        opts = m[4]
+        if (a = opts.match(/ON DELETE (CASCADE|SET NULL|RESTRICT)/))
+          fk.on_delete = ACTIONS[a[1]]
+        end
+        if (a = opts.match(/ON UPDATE (CASCADE|SET NULL|RESTRICT)/))
+          fk.on_update = ACTIONS[a[1]]
+        end
+        schema.foreign_keys << fk
+      end
+    end
+  end
+end

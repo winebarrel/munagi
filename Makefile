@@ -2,10 +2,10 @@ SPINEL_DIR ?= $(HOME)/src/spinel
 SPINEL     ?= $(SPINEL_DIR)/bin/spinel
 PRISM_INC  ?= $(SPINEL_DIR)/vendor/prism/include
 PRISM_LIB  ?= $(SPINEL_DIR)/build/libprism.a
-PG_LIBDIR  ?= $(shell pg_config --libdir)
 CC         ?= cc
 
 SRCS = munagi.rb $(wildcard lib/munagi/*.rb)
+OBJS = build/schemafile.o build/db.o
 
 .PHONY: all clean test
 
@@ -15,8 +15,12 @@ build/schemafile.o: ext/schemafile.c
 	@mkdir -p build
 	$(CC) -O2 -I$(PRISM_INC) -c $< -o $@
 
-munagi: $(SRCS) build/schemafile.o
-	LIBRARY_PATH=$(PG_LIBDIR) $(SPINEL) munagi.rb -o $@ --link build/schemafile.o --link $(PRISM_LIB) --link -lpq
+build/db.o: ext/db.c
+	@mkdir -p build
+	$(CC) -O2 -c $< -o $@
+
+munagi: $(SRCS) $(OBJS)
+	$(SPINEL) munagi.rb -o $@ $(foreach o,$(OBJS),--link $(o)) --link $(PRISM_LIB) --link -ldl
 
 test: munagi
 	./test/run.sh

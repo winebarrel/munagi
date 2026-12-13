@@ -1,7 +1,11 @@
 module Munagi
   # Write a Schema as a Schemafile, in the style of Rails' schema.rb.
-  module Dumper
-    def self.dump(schema)
+  class Dumper
+    def initialize(dialect)
+      @d = dialect
+    end
+
+    def dump(schema)
       parts = []
       parts << schema.extensions.map { |e| "enable_extension #{e.inspect}" }.join("\n") unless schema.extensions.empty?
       schema.table_names.each { |name| parts << dump_table(schema.tables[name]) }
@@ -10,15 +14,15 @@ module Munagi
       parts.join("\n\n") + "\n"
     end
 
-    def self.foreign_keys(schema)
+    def foreign_keys(schema)
       schema.foreign_keys.sort_by { |fk| [fk.from_table, fk.to_table, fk.columns.join(","), fk.name] }
     end
 
-    def self.foreign_keys_of(schema, table)
+    def foreign_keys_of(schema, table)
       foreign_keys(schema).select { |fk| fk.from_table == table }
     end
 
-    def self.dump_table(t)
+    def dump_table(t)
       head = ["create_table #{t.name.inspect}"]
       pk_col = nil
       if t.primary_key.empty?
@@ -29,6 +33,7 @@ module Munagi
         pk_col = t.column(t.primary_key[0])
         head.concat(primary_key_options(pk_col)) unless pk_col.nil?
       end
+      head.concat(@d.table_options(t))
       head << "comment: #{t.comment.inspect}" unless t.comment.nil?
       head << "force: :cascade"
 
@@ -36,41 +41,44 @@ module Munagi
       t.columns.each do |c|
         next if !pk_col.nil? && c.name == pk_col.name
 
-        lines << "  " + dump_column(c)
+        lines << "  " + dump_column(c, t)
       end
       t.indexes.sort_by { |i| i.name }.each { |i| lines << "  " + dump_index(i) }
       lines << "end"
       lines.join("\n")
     end
 
-    def self.primary_key_options(c)
+    def primary_key_options(c)
       opts = []
       opts << "primary_key: #{c.name.inspect}" if c.name != "id"
-      dt = Types.from_sql(c.sql_type)
-      d = c.default
+      dt = @d.from_sql(c.sql_type)
+      plain = dt.opts.empty? && dt.suffix.empty?
 
       if c.serial?
-        opts << "id: :serial" if dt.type == "integer" && dt.opts.empty?
-        return opts
+        return opts if dt.type == "bigint" && plain
+        return opts << @d.serial_integer_id if dt.type == "integer" && plain
       end
 
       opts << if dt.type == "column"
                 "id: { type: #{c.sql_type.inspect} }"
-              elsif dt.opts.empty?
+              elsif plain
                 "id: :#{dt.type}"
               else
-                "id: { type: :#{dt.type}, #{dt.opts.join(', ')} }"
+                "id: { type: :#{dt.type}, #{(dt.opts + dt.suffix).join(', ')} }"
               end
+      return opts if c.serial?
+
+      d = c.default
       if d.nil?
         opts << "default: nil" if dt.type == "integer" || dt.type == "bigint"
-      elsif !(dt.type == "uuid" && d.kind == "expr" && d.text == "gen_random_uuid()")
+      elsif !(d.kind == "expr" && d.text == @d.pk_default(dt.type))
         opts << "default: #{d.to_ruby}"
       end
       opts
     end
 
-    def self.dump_column(c)
-      dt = Types.from_sql(c.sql_type)
+    def dump_column(c, t)
+      dt = @d.from_sql(c.sql_type)
       type = dt.type
       opts = dt.opts.dup
       if c.serial?
@@ -83,26 +91,28 @@ module Munagi
       d = c.default
       opts << "default: #{d.to_ruby}" if !d.nil? && !d.serial?
       opts << "null: false" unless c.null
+      opts.concat(@d.column_options(c, t))
       opts << "comment: #{c.comment.inspect}" unless c.comment.nil?
+      opts.concat(dt.suffix)
       opts << "array: true" if c.array
 
       line = type == "column" ? "t.column #{c.name.inspect}, #{(dt.raw || c.sql_type).inspect}" : "t.#{type} #{c.name.inspect}"
       opts.empty? ? line : "#{line}, #{opts.join(', ')}"
     end
 
-    def self.dump_index(i)
+    def dump_index(i)
       cols = i.expression.nil? ? "[" + i.columns.map { |c| c.inspect }.join(", ") + "]" : i.expression.inspect
       opts = ["name: #{i.name.inspect}"]
       opts << "unique: true" if i.unique
       unless i.orders.empty?
-        opts << "order: { " + i.orders.keys.map { |k| "#{k.match?(/\A[a-z_]\w*\z/) ? k : k.inspect}: :#{i.orders[k]}" }.join(", ") + " }"
+        opts << "order: { " + i.orders.keys.map { |k| "#{Util.symbol_key(k)}: :#{i.orders[k]}" }.join(", ") + " }"
       end
       opts << "where: #{i.where.inspect}" unless i.where.nil?
-      opts << "using: :#{i.access_method}" if i.access_method != "btree"
+      opts.concat(@d.index_options(i))
       "t.index #{cols}, #{opts.join(', ')}"
     end
 
-    def self.dump_foreign_key(fk)
+    def dump_foreign_key(fk)
       line = "add_foreign_key #{fk.from_table.inspect}, #{fk.to_table.inspect}"
       opts = []
       if fk.columns != ["#{Util.singularize(fk.to_table)}_id"]

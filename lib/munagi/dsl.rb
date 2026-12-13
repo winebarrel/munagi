@@ -81,25 +81,17 @@ module Munagi
   end
 
   class DSL
-    COLUMN_TYPES = %w[
-      string text integer bigint float decimal numeric boolean date datetime timestamp timestamptz time binary
-      bit bit_varying serial bigserial
-    ] + Types::SAME_NAME
+    COLUMN_OPTIONS = %w[limit precision scale null default array comment index unsigned size collation].freeze
 
-    COLUMN_OPTIONS = %w[limit precision scale null default array comment index].freeze
-
-    def initialize
+    def initialize(dialect)
+      @d = dialect
       @schema = Schema.new
       @pending_indexes = []
       @loading = []
     end
 
-    def self.load(path)
-      new.load_file(path)
-    end
-
-    def self.load_string(src, path)
-      new.load_source(src, path)
+    def self.load(dialect, path)
+      new(dialect).load_file(path)
     end
 
     def load_file(path)
@@ -213,9 +205,13 @@ module Munagi
       raise Error, "#{where(path, n)}: table `#{name}` is already defined" if @schema.tables.key?(name)
 
       opts = Opts.new(where(path, n), opts_node)
-      opts.warn_unknown(%w[id primary_key force comment default options if_not_exists limit])
+      opts.warn_unknown(%w[id primary_key force comment default options if_not_exists limit charset collation unsigned])
       table = Table.new(name)
       table.comment = opts.str("comment")
+      table.charset = opts.str("charset")
+      table.collation = opts.str("collation")
+      engine = (opts.str("options") || "").match(/ENGINE\s*=\s*(\w+)/i)
+      table.engine = engine[1] unless engine.nil?
       primary_key(table, opts, path, n)
       eval_table_body(table, n.body, path) unless n.body.nil?
       table.primary_key.each do |pk|
@@ -241,15 +237,14 @@ module Munagi
         return
       end
 
-      type = "bigint"
-      limit = opts.int("limit")
+      type = @d.default_pk_type
+      tspec = opts
       unless id.nil?
         if id.literal?
           type = id.text
         elsif id.kind == "hash"
-          idopts = Opts.new(where(path, n), id)
-          type = idopts.str("type") || "bigint"
-          limit = idopts.int("limit")
+          tspec = Opts.new(where(path, n), id)
+          type = tspec.str("type") || @d.default_pk_type
         elsif !(id.kind == "kw" && id.text == "true")
           raise Error, "#{where(path, n)}: `id` must be false, a type or a hash"
         end
@@ -264,15 +259,15 @@ module Munagi
         type = "bigint" if type == "primary_key"
       end
 
-      sql = COLUMN_TYPES.include?(type) ? Types.to_sql(type, limit, -1, nil) : Types.canonical(type)
+      sql = @d.column_types.include?(type) ? to_sql(type_spec(type, tspec), path, n) : @d.canonical(type)
       col = Column.new(opts.str("primary_key") || "id", sql)
       col.null = false
       if serial
         col.default = Value.new("serial", "")
       elsif opts.has?("default")
         col.default = value(opts.node("default"), path, n)
-      elsif type == "uuid"
-        col.default = Value.new("expr", "gen_random_uuid()")
+      elsif !@d.pk_default(type).nil?
+        col.default = Value.new("expr", @d.pk_default(type))
       end
       table.columns << col
       table.primary_key = [col.name]
@@ -301,7 +296,7 @@ module Munagi
           name = arg_str(path, n, args[0], "column name")
           type = arg_str(path, n, args[1], "column type")
           opts.warn_unknown(COLUMN_OPTIONS)
-          col = if COLUMN_TYPES.include?(type)
+          col = if @d.column_types.include?(type)
                   build_column(name, type, opts, path, n)
                 else
                   build_raw_column(name, type, opts, path, n)
@@ -309,7 +304,7 @@ module Munagi
           add_column_to(table, col, path, n)
           column_index(table, col, opts, path, n)
         else
-          unsupported(path, n) unless COLUMN_TYPES.include?(n.text)
+          unsupported(path, n) unless @d.column_types.include?(n.text)
           raise Error, "#{where(path, n)}: column name is missing" if args.empty?
 
           opts.warn_unknown(COLUMN_OPTIONS)
@@ -348,24 +343,33 @@ module Munagi
         type = type == "serial" ? "integer" : "bigint"
       end
 
-      precision = -1
-      if opts.has?("precision")
-        pn = opts.node("precision")
-        precision = pn.kind == "kw" && pn.text == "nil" ? nil : opts.int("precision")
-      end
-      sql = begin
-        Types.to_sql(type, opts.int("limit"), precision, opts.int("scale"))
-      rescue Error => e
-        raise Error, "#{where(path, n)}: #{e.message}"
-      end
-      col = Column.new(name, sql)
+      col = Column.new(name, to_sql(type_spec(type, opts), path, n))
       apply_column_options(col, opts, path, n)
       col.default = Value.new("serial", "") if serial
       col
     end
 
+    def type_spec(type, opts)
+      spec = TypeSpec.new(type)
+      spec.limit = opts.int("limit")
+      if opts.has?("precision")
+        pn = opts.node("precision")
+        spec.precision = pn.kind == "kw" && pn.text == "nil" ? nil : opts.int("precision")
+      end
+      spec.scale = opts.int("scale")
+      spec.unsigned = opts.bool("unsigned", false)
+      spec.size = opts.str("size")
+      spec
+    end
+
+    def to_sql(spec, path, n)
+      @d.to_sql(spec)
+    rescue Error => e
+      raise Error, "#{where(path, n)}: #{e.message}"
+    end
+
     def build_raw_column(name, sql, opts, path, n)
-      col = Column.new(name, Types.canonical(sql))
+      col = Column.new(name, @d.canonical(sql))
       apply_column_options(col, opts, path, n)
       col
     end
@@ -374,6 +378,7 @@ module Munagi
       col.array = opts.bool("array", false)
       col.null = opts.bool("null", true)
       col.comment = opts.str("comment")
+      col.collation = opts.str("collation")
       col.default = value(opts.node("default"), path, n) if opts.has?("default")
     end
 
@@ -404,14 +409,16 @@ module Munagi
     end
 
     def references(table, name, opts, path, n)
-      opts.warn_unknown(%w[type polymorphic index foreign_key null default comment limit])
+      opts.warn_unknown(%w[type polymorphic index foreign_key null default comment limit unsigned])
       if opts.bool("polymorphic", false)
-        tcol = Column.new("#{name}_type", "character varying")
+        tcol = Column.new("#{name}_type", to_sql(TypeSpec.new("string"), path, n))
         tcol.null = opts.bool("null", true)
         add_column_to(table, tcol, path, n)
       end
-      type = opts.str("type") || "bigint"
-      col = Column.new("#{name}_id", Types.to_sql(type, opts.int("limit"), -1, nil))
+      spec = TypeSpec.new(opts.str("type") || @d.default_pk_type)
+      spec.limit = opts.int("limit")
+      spec.unsigned = opts.bool("unsigned", false)
+      col = Column.new("#{name}_id", to_sql(spec, path, n))
       col.null = opts.bool("null", true)
       col.comment = opts.str("comment")
       col.default = value(opts.node("default"), path, n) if opts.has?("default")
@@ -441,7 +448,7 @@ module Munagi
     end
 
     def build_index(table, cols, opts, path, n)
-      opts.warn_unknown(%w[name unique using where order])
+      opts.warn_unknown(%w[name unique using where order length type])
       raise Error, "#{where(path, n)}: index columns are missing" if cols.nil?
 
       columns = []
@@ -469,6 +476,19 @@ module Munagi
       idx.unique = opts.bool("unique", false)
       idx.access_method = opts.str("using") || "btree"
       idx.where = opts.str("where")
+      idx.index_type = opts.str("type")
+
+      len = opts.node("length")
+      unless len.nil?
+        if len.kind == "int"
+          columns.each { |c| idx.lengths[c] = len.text.to_i }
+        elsif len.kind == "hash"
+          lo = Opts.new(where(path, n), len)
+          lo.keys.each { |k| idx.lengths[k] = lo.int(k) || 0 }
+        else
+          raise Error, "#{where(path, n)}: `length` must be an integer or a hash"
+        end
+      end
 
       order = opts.node("order")
       unless order.nil?

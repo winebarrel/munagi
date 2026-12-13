@@ -1,0 +1,437 @@
+module Munagi
+  class MySQL < Dialect
+    TYPES = (COMMON_TYPES + %w[blob unsigned_integer unsigned_bigint]).freeze
+    INT_TYPES = %w[tinyint smallint mediumint int bigint].freeze
+    TEXT_SIZES = { "tiny" => "tinytext", "medium" => "mediumtext", "long" => "longtext" }.freeze
+    BLOB_SIZES = { "tiny" => "tinyblob", "medium" => "mediumblob", "long" => "longblob" }.freeze
+    ACTIONS = { "CASCADE" => "cascade", "SET NULL" => "nullify", "RESTRICT" => "restrict" }.freeze
+
+    def name
+      "mysql"
+    end
+
+    def column_types
+      TYPES
+    end
+
+    def quote(name)
+      "`" + name.gsub("`", "``") + "`"
+    end
+
+    def literal(s)
+      "'" + s.gsub("\\", "\\\\\\\\").gsub("'", "''") + "'"
+    end
+
+    # Types are kept in the form information_schema.COLUMNS.COLUMN_TYPE
+    # shows, such as "varchar(255)" or "int unsigned".
+    def to_sql(spec)
+      limit = spec.limit
+      precision = spec.precision
+      size = spec.size
+      unsigned = spec.unsigned
+      type = spec.type
+      if type == "unsigned_integer" || type == "unsigned_bigint"
+        unsigned = true
+        type = type == "unsigned_integer" ? "integer" : "bigint"
+      end
+
+      sql = case type
+            when "string"
+              "varchar(#{limit || 255})"
+            when "text"
+              sized(limit, size, TEXT_SIZES, "text")
+            when "binary", "blob"
+              if type == "binary" && limit && size.nil?
+                "varbinary(#{limit})"
+              else
+                sized(limit, size, BLOB_SIZES, "blob")
+              end
+            when "integer"
+              if limit.nil? || limit == 4
+                "int"
+              elsif limit == 1
+                "tinyint"
+              elsif limit == 2
+                "smallint"
+              elsif limit == 3
+                "mediumint"
+              else
+                "bigint"
+              end
+            when "bigint" then "bigint"
+            when "float"
+              limit && limit > 24 ? "double" : "float"
+            when "decimal", "numeric"
+              precision.nil? || precision < 0 ? "decimal(10,0)" : "decimal(#{precision},#{spec.scale || 0})"
+            when "boolean" then "tinyint(1)"
+            when "date" then "date"
+            when "json" then "json"
+            when "datetime" then temporal("datetime", precision, 6)
+            when "timestamp" then temporal("timestamp", precision, 6)
+            when "time" then temporal("time", precision, -1)
+            else
+              raise Error, "unknown column type: #{spec.type}"
+            end
+      unsigned && numeric?(sql) ? "#{sql} unsigned" : sql
+    end
+
+    def sized(limit, size, names, default)
+      return names[size] || raise(Error, "unknown size: #{size}") unless size.nil?
+      return default if limit.nil?
+      return names["tiny"] if limit <= 255
+      return default if limit <= 65_535
+      return names["medium"] if limit <= 16_777_215
+
+      names["long"]
+    end
+
+    def temporal(base, precision, default)
+      p = precision.nil? ? -1 : (precision < 0 ? default : precision)
+      p <= 0 ? base : "#{base}(#{p})"
+    end
+
+    ALIASES = {
+      "integer" => "int", "bool" => "tinyint(1)", "boolean" => "tinyint(1)", "numeric" => "decimal",
+      "double precision" => "double", "real" => "double", "character varying" => "varchar", "dec" => "decimal",
+    }.freeze
+
+    def canonical(sql)
+      s = Util.squish(sql.downcase)
+      m = s.match(/\A([a-z ]+?)\s*(\([^)]*\))?((?: unsigned| zerofill| signed)*)\z/)
+      return s if m.nil?
+
+      base = ALIASES[m[1]] || m[1]
+      args = (m[2] || "").gsub(" ", "")
+      mods = m[3].include?("unsigned") ? " unsigned" : ""
+      return base if base == "tinyint(1)"
+      return "tinyint(1)#{mods}" if base == "tinyint" && args == "(1)"
+      return base + mods if INT_TYPES.include?(base)
+      if base == "decimal"
+        return "decimal(10,0)#{mods}" if args.empty?
+        return "decimal(#{args[1..-2]},0)#{mods}" unless args.include?(",")
+      end
+      return "#{base}(0)" == "#{base}#{args}" ? base : base + args + mods if %w[datetime timestamp time].include?(base)
+
+      base + args + mods
+    end
+
+    def numeric?(sql)
+      base = canonical(sql).sub(/\(.*\z/, "").sub(/ unsigned\z/, "")
+      INT_TYPES.include?(base) || %w[decimal float double].include?(base)
+    end
+
+    def from_sql(sql)
+      s = canonical(sql)
+      m = s.match(/\A(\w+)(?:\(([^)]*)\))?( unsigned)?\z/)
+      return DumpType.new("column", [], sql) if m.nil?
+
+      base = m[1]
+      arg = m[2]
+      suffix = m[3].nil? ? [] : ["unsigned: true"]
+      case base
+      when "tinyint"
+        return DumpType.new("boolean", []) if arg == "1" && suffix.empty?
+
+        DumpType.new("integer", ["limit: 1"], nil, suffix)
+      when "smallint" then DumpType.new("integer", ["limit: 2"], nil, suffix)
+      when "mediumint" then DumpType.new("integer", ["limit: 3"], nil, suffix)
+      when "int" then DumpType.new("integer", [], nil, suffix)
+      when "bigint" then DumpType.new("bigint", [], nil, suffix)
+      when "float" then DumpType.new("float", [], nil, suffix)
+      when "double" then DumpType.new("float", ["limit: 53"], nil, suffix)
+      when "decimal"
+        p, sc = (arg || "10,0").split(",")
+        opts = ["precision: #{p}"]
+        opts << "scale: #{sc}" if sc != "0"
+        DumpType.new("decimal", opts, nil, suffix)
+      when "varchar"
+        DumpType.new("string", arg == "255" ? [] : ["limit: #{arg}"])
+      when "text" then DumpType.new("text", [])
+      when "tinytext" then DumpType.new("text", ["size: :tiny"])
+      when "mediumtext" then DumpType.new("text", ["size: :medium"])
+      when "longtext" then DumpType.new("text", ["size: :long"])
+      when "varbinary" then DumpType.new("binary", ["limit: #{arg}"])
+      when "blob" then DumpType.new("binary", [])
+      when "tinyblob" then DumpType.new("binary", ["size: :tiny"])
+      when "mediumblob" then DumpType.new("binary", ["size: :medium"])
+      when "longblob" then DumpType.new("binary", ["size: :long"])
+      when "datetime", "timestamp"
+        return DumpType.new(base, []) if arg == "6"
+
+        DumpType.new(base, arg.nil? ? ["precision: nil"] : ["precision: #{arg}"])
+      when "time"
+        DumpType.new("time", arg.nil? ? [] : ["precision: #{arg}"])
+      when "date", "json"
+        DumpType.new(base, [])
+      else
+        DumpType.new("column", [], sql)
+      end
+    end
+
+    def value_sql(v)
+      case v.kind
+      when "str" then literal(v.text)
+      when "bool" then v.text.upcase
+      when "expr"
+        v.text.match?(/\A(current_timestamp|now|localtime|localtimestamp)(\(\d*\))?\z/i) ? v.text : "(#{v.text})"
+      when "array" then raise Error, "array defaults are not supported on MySQL"
+      else v.text
+      end
+    end
+
+    def same_extra?(current, desired)
+      desired.collation.nil? || current.collation == desired.collation
+    end
+
+    # DDL
+
+    def column_def(c, collation)
+      s = "#{quote(c.name)} #{c.sql_type}"
+      s += " COLLATE #{collation}" unless collation.nil?
+      s += c.null ? " NULL" : " NOT NULL"
+      d = c.default
+      s += " DEFAULT #{value_sql(d)}" if !d.nil? && !d.serial?
+      s += " AUTO_INCREMENT" if c.serial?
+      s += " COMMENT #{literal(c.comment)}" unless c.comment.nil?
+      s
+    end
+
+    def create_table(t)
+      defs = t.columns.map { |c| "  " + column_def(c, c.collation) }
+      defs << "  PRIMARY KEY (" + t.primary_key.map { |c| quote(c) }.join(", ") + ")" unless t.primary_key.empty?
+      opts = []
+      opts << "ENGINE=#{t.engine}" unless t.engine.nil?
+      opts << "DEFAULT CHARSET=#{t.charset}" unless t.charset.nil?
+      opts << "COLLATE=#{t.collation}" unless t.collation.nil?
+      opts << "COMMENT=#{literal(t.comment)}" unless t.comment.nil?
+      sql = "CREATE TABLE #{quote(t.name)} (\n" + defs.join(",\n") + "\n)"
+      sql += " " + opts.join(" ") unless opts.empty?
+      [sql]
+    end
+
+    def add_column(t, c)
+      ["ALTER TABLE #{quote(t.name)} ADD COLUMN #{column_def(c, c.collation)}"]
+    end
+
+    def alter_column(t, current, desired)
+      if current.serial? != desired.serial? && t.primary_key.include?(desired.name)
+        Munagi.warn("AUTO_INCREMENT of `#{t.name}.#{desired.name}` differs, but munagi does not change primary keys")
+        return []
+      end
+
+      ["ALTER TABLE #{quote(t.name)} MODIFY COLUMN #{column_def(desired, desired.collation || current.collation)}"]
+    end
+
+    def create_index(i)
+      cols = if i.expression.nil?
+               i.columns.map do |c|
+                 s = quote(c)
+                 s += "(#{i.lengths[c]})" if i.lengths.key?(c)
+                 s += " DESC" if i.orders[c] == "desc"
+                 s
+               end.join(", ")
+             else
+               "(#{i.expression})"
+             end
+      kind = if i.unique
+               "UNIQUE "
+             elsif !i.index_type.nil?
+               "#{i.index_type.upcase} "
+             else
+               ""
+             end
+      ["CREATE #{kind}INDEX #{quote(i.name)} ON #{quote(i.table)} (#{cols})"]
+    end
+
+    def drop_index(i)
+      ["DROP INDEX #{quote(i.name)} ON #{quote(i.table)}"]
+    end
+
+    def table_comment(t)
+      ["ALTER TABLE #{quote(t.name)} COMMENT = #{literal(t.comment || '')}"]
+    end
+
+    def table_options_differ(current, desired)
+      %w[charset collation engine].each do |k|
+        d = option_of(desired, k)
+        next if d.nil?
+        return k if d.downcase != (option_of(current, k) || "").downcase
+      end
+      nil
+    end
+
+    def option_of(t, key)
+      case key
+      when "charset" then t.charset
+      when "collation" then t.collation
+      else t.engine
+      end
+    end
+
+    def drop_foreign_key(fk)
+      ["ALTER TABLE #{quote(fk.from_table)} DROP FOREIGN KEY #{quote(fk.name)}"]
+    end
+
+    # MySQL creates an index named after a foreign key when the referencing
+    # columns have none.
+    def implicit_index?(index, schema)
+      schema.foreign_keys.any? { |fk| fk.from_table == index.table && fk.name == index.name }
+    end
+
+    # Schemafile output
+
+    def table_options(t)
+      opts = []
+      opts << "charset: #{t.charset.inspect}" unless t.charset.nil?
+      opts << "collation: #{t.collation.inspect}" unless t.collation.nil?
+      opts << "options: #{"ENGINE=#{t.engine}".inspect}" if !t.engine.nil? && t.engine != "InnoDB"
+      opts
+    end
+
+    def column_options(c, t)
+      c.collation.nil? || c.collation == t.collation ? [] : ["collation: #{c.collation.inspect}"]
+    end
+
+    def index_options(i)
+      opts = []
+      unless i.lengths.empty?
+        opts << if i.columns.length == 1 && i.lengths.key?(i.columns[0])
+                  "length: #{i.lengths[i.columns[0]]}"
+                else
+                  "length: { " + i.lengths.keys.map { |k| "#{Util.symbol_key(k)}: #{i.lengths[k]}" }.join(", ") + " }"
+                end
+      end
+      opts << "type: :#{i.index_type}" unless i.index_type.nil?
+      opts
+    end
+
+    # Reading the schema
+
+    def introspect(db)
+      schema = Schema.new
+      load_tables(db, schema)
+      load_columns(db, schema)
+      load_indexes(db, schema)
+      load_foreign_keys(db, schema)
+      schema
+    end
+
+    private
+
+    def load_tables(db, schema)
+      db.query(<<~SQL).each do |r|
+        SELECT t.TABLE_NAME AS name, t.TABLE_COMMENT AS comment, t.ENGINE AS engine,
+               t.TABLE_COLLATION AS collation, c.CHARACTER_SET_NAME AS charset
+        FROM information_schema.TABLES t
+        LEFT JOIN information_schema.COLLATIONS c ON c.COLLATION_NAME = t.TABLE_COLLATION
+        WHERE t.TABLE_SCHEMA = DATABASE() AND t.TABLE_TYPE = 'BASE TABLE'
+        ORDER BY t.TABLE_NAME
+      SQL
+        t = Table.new(r.str("name"))
+        t.comment = r.str("comment") == "" ? nil : r["comment"]
+        t.engine = r["engine"]
+        t.collation = r["collation"]
+        t.charset = r["charset"]
+        schema.tables[t.name] = t
+      end
+    end
+
+    def load_columns(db, schema)
+      db.query(<<~SQL).each do |r|
+        SELECT TABLE_NAME AS tbl, COLUMN_NAME AS name, COLUMN_TYPE AS type, IS_NULLABLE AS nullable,
+               COLUMN_DEFAULT AS dflt, EXTRA AS extra, COLUMN_COMMENT AS comment, COLLATION_NAME AS collation,
+               COLUMN_KEY AS ckey
+        FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+        ORDER BY TABLE_NAME, ORDINAL_POSITION
+      SQL
+        t = schema.tables[r.str("tbl")]
+        next if t.nil?
+
+        col = Column.new(r.str("name"), canonical(r.str("type")))
+        col.null = r.str("nullable") == "YES"
+        col.comment = r.str("comment") == "" ? nil : r["comment"]
+        col.collation = r["collation"]
+        col.default = parse_default(col.sql_type, r["dflt"], r.str("extra"))
+        t.columns << col
+      end
+    end
+
+    def parse_default(type, d, extra)
+      return Value.new("serial", "") if extra.downcase.include?("auto_increment")
+      return nil if d.nil?
+      return Value.new("expr", d) if extra.upcase.include?("DEFAULT_GENERATED")
+      return Value.new("bool", d == "0" ? "false" : "true") if type == "tinyint(1)"
+
+      if numeric?(type)
+        return Value.new("int", d) if d.match?(/\A-?\d+\z/)
+
+        return Value.new("float", d)
+      end
+      Value.new("str", d)
+    end
+
+    def load_indexes(db, schema)
+      db.query(<<~SQL).each do |r|
+        SELECT TABLE_NAME AS tbl, INDEX_NAME AS name, NON_UNIQUE AS non_unique, COLUMN_NAME AS col,
+               SUB_PART AS sub_part, INDEX_TYPE AS index_type, COLLATION AS ord, EXPRESSION AS expr
+        FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE()
+        ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX
+      SQL
+        t = schema.tables[r.str("tbl")]
+        next if t.nil?
+
+        name = r.str("name")
+        col = r["col"]
+        if name == "PRIMARY"
+          t.primary_key << r.str("col")
+          next
+        end
+
+        idx = t.index(name)
+        if idx.nil?
+          idx = Index.new(name, t.name)
+          idx.unique = r.str("non_unique") == "0"
+          it = r.str("index_type").downcase
+          idx.index_type = it unless it == "btree" || it == "hash"
+          t.indexes << idx
+        end
+
+        if col.nil?
+          e = r.str("expr")
+          idx.expression = idx.expression.nil? ? e : "#{idx.expression}, #{e}"
+          next
+        end
+        idx.columns << col
+        idx.lengths[col] = r.str("sub_part").to_i unless r["sub_part"].nil?
+        idx.orders[col] = "desc" if r.str("ord") == "D"
+      end
+    end
+
+    def load_foreign_keys(db, schema)
+      db.query(<<~SQL).each do |r|
+        SELECT rc.CONSTRAINT_NAME AS name, rc.TABLE_NAME AS tbl, rc.REFERENCED_TABLE_NAME AS ref,
+               rc.UPDATE_RULE AS on_update, rc.DELETE_RULE AS on_delete,
+               k.COLUMN_NAME AS col, k.REFERENCED_COLUMN_NAME AS ref_col
+        FROM information_schema.REFERENTIAL_CONSTRAINTS rc
+        JOIN information_schema.KEY_COLUMN_USAGE k
+          ON k.CONSTRAINT_SCHEMA = rc.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME = rc.CONSTRAINT_NAME
+         AND k.TABLE_NAME = rc.TABLE_NAME
+        WHERE rc.CONSTRAINT_SCHEMA = DATABASE()
+        ORDER BY rc.TABLE_NAME, rc.CONSTRAINT_NAME, k.ORDINAL_POSITION
+      SQL
+        name = r.str("name")
+        fk = schema.foreign_keys.find { |f| f.from_table == r.str("tbl") && f.name == name }
+        if fk.nil?
+          fk = ForeignKey.new(name, r.str("tbl"), r.str("ref"))
+          fk.on_update = ACTIONS[r.str("on_update")]
+          fk.on_delete = ACTIONS[r.str("on_delete")]
+          schema.foreign_keys << fk
+        end
+        fk.columns << r.str("col")
+        fk.primary_key << r.str("ref_col")
+      end
+    end
+  end
+end

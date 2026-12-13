@@ -1,6 +1,6 @@
 module Munagi
   # A column default. kind is str, int, float, bool, expr, array or serial
-  # (a sequence-backed default such as nextval(...) or an identity column).
+  # (an auto-generated key: a sequence, an identity or AUTO_INCREMENT).
   class Value
     attr_reader :kind, :text, :items
 
@@ -24,18 +24,9 @@ module Munagi
       return @text.to_f == other.text.to_f if numeric_column && numeric? && other.numeric?
       return false if @kind != other.kind
       return @items == other.items if @kind == "array"
-      return Util.squish(@text) == Util.squish(other.text) if @kind == "expr"
+      return Util.squish_parens(@text).downcase == Util.squish_parens(other.text).downcase if @kind == "expr"
 
       @text == other.text
-    end
-
-    def to_sql
-      case @kind
-      when "str" then Util.quote_literal(@text)
-      when "array"
-        Util.quote_literal("{" + @items.map { |i| Util.array_element(i) }.join(",") + "}")
-      else @text
-      end
     end
 
     def to_ruby
@@ -49,7 +40,7 @@ module Munagi
   end
 
   class Column
-    attr_accessor :name, :sql_type, :array, :null, :default, :comment
+    attr_accessor :name, :sql_type, :array, :null, :default, :comment, :collation
 
     def initialize(name, sql_type)
       @name = name
@@ -58,6 +49,7 @@ module Munagi
       @null = true
       @default = nil
       @comment = nil
+      @collation = nil
     end
 
     def full_type
@@ -68,23 +60,10 @@ module Munagi
       d = @default
       !d.nil? && d.serial?
     end
-
-    def same_type?(other)
-      @array == other.array && Types.canonical(@sql_type) == Types.canonical(other.sql_type)
-    end
-
-    def same_default?(other)
-      a = @default
-      b = other.default
-      return b.nil? if a.nil?
-      return false if b.nil?
-
-      a.same?(b, Types.numeric?(@sql_type) && !@array)
-    end
   end
 
   class Index
-    attr_accessor :name, :table, :columns, :expression, :unique, :access_method, :where, :orders
+    attr_accessor :name, :table, :columns, :expression, :unique, :access_method, :where, :orders, :lengths, :index_type
 
     def initialize(name, table)
       @name = name
@@ -95,6 +74,8 @@ module Munagi
       @access_method = "btree"
       @where = nil
       @orders = {}
+      @lengths = {}
+      @index_type = nil
     end
 
     def same?(other)
@@ -103,7 +84,9 @@ module Munagi
         @unique == other.unique &&
         @access_method == other.access_method &&
         Util.squish_parens(@where) == Util.squish_parens(other.where) &&
-        @orders == other.orders
+        @orders == other.orders &&
+        @lengths == other.lengths &&
+        @index_type == other.index_type
     end
   end
 
@@ -128,7 +111,7 @@ module Munagi
   end
 
   class Table
-    attr_accessor :name, :columns, :primary_key, :indexes, :comment
+    attr_accessor :name, :columns, :primary_key, :indexes, :comment, :charset, :collation, :engine
 
     def initialize(name)
       @name = name
@@ -136,6 +119,9 @@ module Munagi
       @primary_key = []
       @indexes = []
       @comment = nil
+      @charset = nil
+      @collation = nil
+      @engine = nil
     end
 
     def column(name)
