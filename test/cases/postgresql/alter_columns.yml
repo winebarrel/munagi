@@ -16,7 +16,7 @@ to: |
     t.string "email", null: false
     t.integer "score", default: 10
     t.string "bio", comment: "new bio"
-    t.text "note", default: ""
+    t.text "note", default: -> { "''::text" }
     t.datetime "created_at", null: false, default: -> { "CURRENT_TIMESTAMP" }
   end
 sql: |
@@ -26,7 +26,7 @@ sql: |
   ALTER TABLE "users" ALTER COLUMN "email" SET NOT NULL;
   ALTER TABLE "users" ALTER COLUMN "score" SET DEFAULT 10;
   COMMENT ON COLUMN "users"."bio" IS 'new bio';
-  ALTER TABLE "users" ALTER COLUMN "note" SET DEFAULT '';
+  ALTER TABLE "users" ALTER COLUMN "note" SET DEFAULT ''::text;
   ALTER TABLE "users" ADD COLUMN "created_at" timestamp(6) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL;
   ALTER TABLE "users" DROP COLUMN "obsolete";
   COMMENT ON TABLE "users" IS 'new';

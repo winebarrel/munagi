@@ -1,4 +1,4 @@
-desc: "execute statements run after the schema changes, on every apply; the dry-run prints them"
+desc: "execute statements run after the schema changes, on every apply; the dry-run prints them, with one semicolon"
 files:
   Schemafile: |
     create_table "logs", force: :cascade do |t|
@@ -7,7 +7,7 @@ files:
 
     execute "INSERT INTO logs (msg) VALUES ('applied')"
     execute <<~SQL
-      DELETE FROM logs WHERE id > 1
+      DELETE FROM logs WHERE id > 1;
     SQL
 steps:
   - run: apply -c $URL --dry-run

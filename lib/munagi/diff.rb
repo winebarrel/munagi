@@ -58,7 +58,7 @@ module Munagi
       dropped_partitions = @drop_table ? @from.partitions.keys.reject { |n| @to.partitions.key?(n) } : []
       dropped_partitions.reverse.each { |n| @sqls.concat(@d.drop_table(n)) }
       dropped.each { |n| @sqls.concat(@d.drop_table(n)) }
-      drop_enums(dropped) if @drop_table
+      drop_enums if @drop_table
 
       @to.foreign_keys.each do |fk|
         other = find_fk(@from, fk)
@@ -138,10 +138,10 @@ module Munagi
 
     # With --drop-table, an enum the Schemafile no longer has is dropped
     # unless a table that stays still uses it.
-    def drop_enums(dropped)
+    def drop_enums
       (@from.enums.keys - @to.enums.keys).sort.each do |name|
-        users = @from.tables.values.reject { |t| dropped.include?(t.name) || @to.tables.key?(t.name) }
-        users = users.select { |t| t.columns.any? { |c| c.enum_type == name } }
+        # The tables that stay are those of the Schemafile.
+        users = @to.table_names.map { |n| @to.tables[n] }.select { |t| t.columns.any? { |c| c.enum_type == name } }
         if users.empty?
           @sqls.concat(@d.drop_enum(name))
         else
@@ -223,7 +223,7 @@ module Munagi
         other = t.index(i.name)
         next if other.nil? && @d.implicit_index?(i, @to)
 
-        @sqls.concat(@d.drop_index(i)) if other.nil? || !other.same?(i)
+        @sqls.concat(@d.drop_index(i)) if other.nil? || !@d.same_index?(i, other)
       end
 
       t.columns.each do |c|
@@ -254,7 +254,7 @@ module Munagi
 
       t.indexes.each do |i|
         other = cur.index(i.name)
-        @sqls.concat(@d.create_index(i)) if other.nil? || !other.same?(i)
+        @sqls.concat(@d.create_index(i)) if other.nil? || !@d.same_index?(other, i)
       end
 
       added.each { |c| @sqls.concat(@d.add_constraint(t, c)) }

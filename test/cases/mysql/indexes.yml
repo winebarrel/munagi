@@ -1,4 +1,4 @@
-desc: "t.index, add_index and column index: with name, unique, order, length and type: :fulltext"
+desc: "t.index, add_index and column index: with name, unique, order, length and type: :fulltext or :spatial"
 to: |
   create_table "docs", force: :cascade do |t|
     t.string "title", index: true
@@ -6,11 +6,13 @@ to: |
     t.string "lang"
     t.integer "rank"
     t.text "body"
+    t.column "pos", "point", null: false
     t.index "lang"
     t.index ["lang", "rank"], name: "idx_lang_rank", order: { rank: :desc }
     t.index ["title", "lang"], name: "idx_title_lang", length: { title: 10 }
     t.index ["body"], name: "idx_body", length: 32
     t.index ["body"], name: "idx_body_ft", type: :fulltext
+    t.index ["pos"], name: "idx_pos", type: :spatial
   end
 
   add_index "docs", ["slug", "lang"], name: "idx_slug_lang", unique: true
@@ -22,6 +24,7 @@ sql: |
     `lang` varchar(255) NULL,
     `rank` int NULL,
     `body` text NULL,
+    `pos` point NOT NULL,
     PRIMARY KEY (`id`)
   );
   CREATE INDEX `index_docs_on_title` ON `docs` (`title`);
@@ -31,4 +34,5 @@ sql: |
   CREATE INDEX `idx_title_lang` ON `docs` (`title`(10), `lang`);
   CREATE INDEX `idx_body` ON `docs` (`body`(32));
   CREATE FULLTEXT INDEX `idx_body_ft` ON `docs` (`body`);
+  CREATE SPATIAL INDEX `idx_pos` ON `docs` (`pos`);
   CREATE UNIQUE INDEX `idx_slug_lang` ON `docs` (`slug`, `lang`);

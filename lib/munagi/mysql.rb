@@ -231,12 +231,9 @@ module Munagi
       ["ALTER TABLE #{quote(t.name)} ADD COLUMN #{column_def(c, c.collation)}"]
     end
 
+    # A difference in AUTO_INCREMENT of a key column is a primary key
+    # change, which Diff handles before this.
     def alter_column(t, current, desired)
-      if current.serial? != desired.serial? && t.primary_key.include?(desired.name) && !allow_pk_change
-        Munagi.warn("AUTO_INCREMENT of `#{t.name}.#{desired.name}` differs; use --allow-pk-change to change it")
-        return []
-      end
-
       ["ALTER TABLE #{quote(t.name)} MODIFY COLUMN #{column_def(desired, desired.collation || current.collation)}"]
     end
 
@@ -249,7 +246,7 @@ module Munagi
                  s
                end.join(", ")
              else
-               "(#{i.expression})"
+               key_parts(i.expression)
              end
       kind = if i.unique
                "UNIQUE "
@@ -259,6 +256,20 @@ module Munagi
                ""
              end
       ["CREATE #{kind}INDEX #{quote(i.name)} ON #{quote(i.table)} (#{cols})"]
+    end
+
+    # An expression index is written either as one expression, lower(name),
+    # or as key parts as export prints them: (lower(`name`)), `id` DESC.
+    # A part that is neither a column nor in parentheses is an expression.
+    def key_parts(expression)
+      Util.split_top(expression).map do |part|
+        if part.match?(/\A`?\w+`?(\(\d+\))?( (ASC|DESC))?\z/i) ||
+           (part.match?(/\A\(.*\)( (ASC|DESC))?\z/im) && Util.balanced?(part.sub(/ (ASC|DESC)\z/i, "")[1..-2]))
+          part
+        else
+          "(#{part})"
+        end
+      end.join(", ")
     end
 
     def drop_index(i)
@@ -354,6 +365,15 @@ module Munagi
     # usually does not.
     def same_expression?(a, b)
       super(a.delete("`"), b.delete("`"))
+    end
+
+    # MySQL keeps an expression index as key parts with quoted columns:
+    # lower(name) comes back as (lower(`name`)).
+    def same_index?(current, desired)
+      return current.same?(desired) if current.expression.nil? || desired.expression.nil?
+
+      current.same_besides_expression?(desired) &&
+        Util.squish(key_parts(current.expression).delete("`")).downcase == Util.squish(key_parts(desired.expression).delete("`")).downcase
     end
 
     # MySQL has no NOT VALID: validate: false is accepted and ignored.
@@ -457,15 +477,42 @@ module Munagi
           t.indexes << idx
         end
 
-        if col.nil?
-          e = r.str("expr")
-          idx.expression = idx.expression.nil? ? e : "#{idx.expression}, #{e}"
+        desc = r.str("ord") == "D"
+        # An index with a functional key part is kept as the list of all
+        # its key parts, since columns and expressions may be mixed.
+        if col.nil? || !idx.expression.nil?
+          to_key_parts(idx)
+          if col.nil?
+            part = r.str("expr")
+            part += " DESC" if desc
+          else
+            part = key_part(col, r["sub_part"].nil? ? nil : r.str("sub_part").to_i, desc)
+          end
+          idx.expression = idx.expression.nil? ? part : "#{idx.expression}, #{part}"
           next
         end
         idx.columns << col
-        idx.lengths[col] = r.str("sub_part").to_i unless r["sub_part"].nil?
-        idx.orders[col] = "desc" if r.str("ord") == "D"
+        # A spatial index reports a prefix length of its own; it cannot be given.
+        idx.lengths[col] = r.str("sub_part").to_i unless r["sub_part"].nil? || idx.index_type == "spatial"
+        idx.orders[col] = "desc" if desc
       end
+    end
+
+    # Move the columns read so far into the key part list.
+    def to_key_parts(idx)
+      return if idx.columns.empty?
+
+      idx.expression = idx.columns.map { |c| key_part(c, idx.lengths[c], idx.orders[c] == "desc") }.join(", ")
+      idx.columns = []
+      idx.lengths = {}
+      idx.orders = {}
+    end
+
+    def key_part(col, length, desc)
+      s = quote(col)
+      s += "(#{length})" unless length.nil?
+      s += " DESC" if desc
+      s
     end
 
     # MySQL qualifies every name with the database; drop it so that the

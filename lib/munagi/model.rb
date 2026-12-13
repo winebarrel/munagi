@@ -81,8 +81,11 @@ module Munagi
     end
 
     def same?(other)
+      Util.squish_parens(@expression) == Util.squish_parens(other.expression) && same_besides_expression?(other)
+    end
+
+    def same_besides_expression?(other)
       @columns == other.columns &&
-        Util.squish_parens(@expression) == Util.squish_parens(other.expression) &&
         @unique == other.unique &&
         @access_method == other.access_method &&
         Util.squish_parens(@where) == Util.squish_parens(other.where) &&
@@ -244,23 +247,13 @@ module Munagi
       end
     end
 
+    # Collect the names first: deleting from a hash while iterating it
+    # skips the next key.
     def filter!(only, ignore)
-      @tables.each_key do |name|
-        next if Util.target?(name, only, ignore)
-
-        @tables.delete(name)
-      end
+      @tables.keys.reject { |name| Util.target?(name, only, ignore) }.each { |name| @tables.delete(name) }
       @foreign_keys = @foreign_keys.select { |fk| Util.target?(fk.from_table, only, ignore) }
-      @views.each_key do |name|
-        next if Util.target?(name, only, ignore)
-
-        @views.delete(name)
-      end
-      @partitions.each_key do |name|
-        next if Util.target?(name, only, ignore)
-
-        @partitions.delete(name)
-      end
+      @views.keys.reject { |name| Util.target?(name, only, ignore) }.each { |name| @views.delete(name) }
+      @partitions.keys.reject { |name| Util.target?(name, only, ignore) }.each { |name| @partitions.delete(name) }
     end
   end
 end

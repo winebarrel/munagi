@@ -535,7 +535,11 @@ module Munagi
 
       col = Column.new(name, to_sql(type_spec(type, opts), path, n))
       apply_column_options(col, opts, path, n)
-      col.default = Value.new("serial", "") if serial
+      if serial
+        col.default = Value.new("serial", "")
+        # A serial column is NOT NULL, as PostgreSQL makes it.
+        col.null = opts.bool("null", false)
+      end
       col
     end
 

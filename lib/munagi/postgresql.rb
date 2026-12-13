@@ -161,6 +161,23 @@ module Munagi
       DumpType.new("column", [], sql)
     end
 
+    # A default lambda may give a literal, such as -> { "'{}'::jsonb" }:
+    # compare it as the database reads it back.
+    def same_default?(a, b)
+      x = literal_default(a.default, a.array)
+      y = literal_default(b.default, b.array)
+      return y.nil? if x.nil?
+      return false if y.nil?
+
+      x.same?(y, numeric?(a.sql_type) && !a.array)
+    end
+
+    def literal_default(v, is_array)
+      return v if v.nil? || v.kind != "expr"
+
+      parse_default(v.text, is_array)
+    end
+
     def value_sql(v)
       return literal("{" + v.items.map { |i| array_element(i) }.join(",") + "}") if v.kind == "array"
 
@@ -676,12 +693,13 @@ module Munagi
           c.columns = Util.split_top(r.str("cols")).map { |col| Util.unquote_ident(col) }
           c.nulls_not_distinct = defn.start_with?("UNIQUE NULLS NOT DISTINCT")
         else
-          # EXCLUDE USING gist (elements) WHERE ((predicate))
+          # EXCLUDE USING gist (elements) WHERE (predicate). PostgreSQL adds
+          # another pair of parentheses around some predicates.
           head = defn
           w = defn.index(" WHERE (")
           unless w.nil?
             head = defn[0, w]
-            c.where = defn[(w + 9)..-3]
+            c.where = Util.squish_parens(defn[(w + 7)..])
           end
           m = head.match(/\AEXCLUDE USING (\S+) \((.+)\)\z/m)
           if m.nil?
