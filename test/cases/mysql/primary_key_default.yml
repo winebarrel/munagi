@@ -1,0 +1,9 @@
+desc: "A default in the id hash, as Rails writes it for an integer key without AUTO_INCREMENT, is used"
+to: |
+  create_table "codes", id: { type: :integer, unsigned: true, default: nil }, force: :cascade do |t|
+  end
+sql: |
+  CREATE TABLE `codes` (
+    `id` int unsigned NOT NULL,
+    PRIMARY KEY (`id`)
+  );

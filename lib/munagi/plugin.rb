@@ -47,6 +47,7 @@ module Munagi
           raise Error, "plugin #{f}: #{e.message}"
         end
         $stderr.print err
+        raise Error, "plugin #{f} was killed by a signal" if st.exitstatus.nil?
         return out if st.exitstatus.zero? && !out.strip.empty?
         next if [0, 1].include?(st.exitstatus)
 

@@ -1,6 +1,6 @@
 module Munagi
   class MySQL < Dialect
-    TYPES = (COMMON_TYPES + %w[blob unsigned_integer unsigned_bigint]).freeze
+    TYPES = (COMMON_TYPES + %w[blob unsigned_integer unsigned_bigint serial bigserial]).freeze
     INT_TYPES = %w[tinyint smallint mediumint int bigint].freeze
     TEXT_SIZES = { "tiny" => "tinytext", "medium" => "mediumtext", "long" => "longtext" }.freeze
     BLOB_SIZES = { "tiny" => "tinyblob", "medium" => "mediumblob", "long" => "longblob" }.freeze
@@ -41,7 +41,8 @@ module Munagi
             when "text"
               sized(limit, size, TEXT_SIZES, "text")
             when "binary", "blob"
-              if type == "binary" && limit && size.nil?
+              # As Rails: a larger binary is a blob of the size that holds it.
+              if type == "binary" && limit && limit <= 0xfff && size.nil?
                 "varbinary(#{limit})"
               else
                 sized(limit, size, BLOB_SIZES, "blob")
@@ -100,6 +101,10 @@ module Munagi
     }.freeze
 
     def canonical(sql)
+      # The values of enum and set keep their case and the spaces in them.
+      m = Util.squish(sql).match(/\A(enum|set)\s*\((.*)\)\z/i)
+      return "#{m[1].downcase}(#{Util.split_top(m[2]).join(",")})" unless m.nil?
+
       s = Util.squish(sql.downcase)
       m = s.match(/\A([a-z ]+?)\s*(\([^)]*\))?((?: unsigned| zerofill| signed)*)\z/)
       return s if m.nil?

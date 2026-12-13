@@ -1,0 +1,13 @@
+desc: "A renamed column keeps its unique constraint"
+from: |
+  create_table "users", force: :cascade do |t|
+    t.string "mail"
+    t.unique_constraint ["mail"], name: "uniq_mail"
+  end
+to: |
+  create_table "users", force: :cascade do |t|
+    t.string "email", renamed_from: "mail"
+    t.unique_constraint ["email"], name: "uniq_mail"
+  end
+sql: |
+  ALTER TABLE "users" RENAME COLUMN "mail" TO "email";

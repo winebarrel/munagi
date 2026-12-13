@@ -1,0 +1,12 @@
+desc: "An AUTO_INCREMENT column in a composite key is exported as t.bigserial, which applies with no change"
+to: |
+  create_table "orders", primary_key: ["id", "tenant_id"], force: :cascade do |t|
+    t.bigserial "id", null: false
+    t.bigint "tenant_id", null: false
+  end
+sql: |
+  CREATE TABLE `orders` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    `tenant_id` bigint NOT NULL,
+    PRIMARY KEY (`id`, `tenant_id`)
+  );

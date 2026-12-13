@@ -1,0 +1,10 @@
+desc: "An --ignore-tables pattern that is not a regexp is an error"
+files:
+  Schemafile: |
+    create_table "t", force: :cascade do |t|
+    end
+steps:
+  - run: diff -c postgres://127.0.0.1:1/none --ignore-tables "[" empty.schema Schemafile
+    status: 1
+    stdout: ""
+    stderr_match: '\A\[ERROR\] --ignore-tables: invalid regexp `\[`: '

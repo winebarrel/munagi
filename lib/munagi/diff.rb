@@ -64,7 +64,10 @@ module Munagi
 
       partitions
       dropped_partitions = @drop_table ? @from.partitions.keys.reject { |n| @to.partitions.key?(n) } : []
-      dropped_partitions.reverse.each { |n| emit(@d.drop_table(n)) }
+      # Dropping a partitioned partition drops its partitions with it.
+      dropped_partitions.reverse.each do |n|
+        emit(@d.drop_table(n)) unless dropped_partitions.include?(@from.partitions[n].parent)
+      end
       dropped.each { |n| emit(@d.drop_table(n)) }
       drop_enums if @drop_table
 

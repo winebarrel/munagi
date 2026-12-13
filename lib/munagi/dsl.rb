@@ -137,9 +137,13 @@ module Munagi
 
     def eval_file(path)
       raise Error, "#{path}: file not found" unless File.exist?(path)
-      raise Error, "#{path}: circular require" if @loading.include?(path)
 
-      @loading << path
+      # The same file may be named by different paths: Schemafile and
+      # ./Schemafile.
+      full = File.expand_path(path)
+      raise Error, "#{path}: circular require" if @loading.include?(full)
+
+      @loading << full
       eval_source(File.read(path), path)
       @loading.pop
     end
@@ -410,7 +414,7 @@ module Munagi
       if %w[serial bigserial].include?(type)
         serial = true
         type = type == "serial" ? "integer" : "bigint"
-      elsif %w[integer bigint primary_key].include?(type) && !opts.has?("default")
+      elsif %w[integer bigint primary_key].include?(type) && !tspec.has?("default")
         serial = true
         type = "bigint" if type == "primary_key"
       end
@@ -425,8 +429,8 @@ module Munagi
       col.null = false
       if serial
         col.default = Value.new("serial", "")
-      elsif opts.has?("default")
-        col.default = value(opts.node("default"), path, n)
+      elsif tspec.has?("default")
+        col.default = value(tspec.node("default"), path, n)
       elsif !@d.pk_default(type).nil?
         col.default = Value.new("expr", @d.pk_default(type))
       end
@@ -910,7 +914,7 @@ module Munagi
       opts = Opts.new(where(path, n), opts_node)
       opts.warn_unknown(%w[column primary_key name on_delete on_update])
       columns = opts.has?("column") ? opts.strs("column") : ["#{Util.singularize(to)}_id"]
-      fk = ForeignKey.new(opts.str("name") || default_fk_name(from, columns.join("_")), from, to)
+      fk = ForeignKey.new(opts.str("name") || default_fk_name(from, columns.join("_and_")), from, to)
       fk.columns = columns
       fk.primary_key = opts.has?("primary_key") ? opts.strs("primary_key") : ["id"]
       fk.on_delete = action(opts.str("on_delete"), path, n)
