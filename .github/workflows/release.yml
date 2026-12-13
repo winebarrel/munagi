@@ -1,0 +1,175 @@
+name: Release
+
+# Pushing a tag vX.Y.Z releases that version. lib/munagi/version.rb must
+# already say X.Y.Z.
+on:
+  push:
+    tags:
+      - v[0-9]+.[0-9]+.[0-9]+
+
+permissions:
+  contents: read
+
+env:
+  SPINEL_VERSION: "2026.11.29"
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: version
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          file=$(sed -n 's/.*VERSION = "\(.*\)".*/\1/p' lib/munagi/version.rb)
+          if [ "$file" != "$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but lib/munagi/version.rb says $file"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  # Built on Debian 12, whose glibc is 2.36, so that the binary needs only
+  # glibc 2.34 (for dlopen in libc). A newer glibc would make it need 2.38:
+  # with _GNU_SOURCE, glibc 2.38 and later turn strtol into __isoc23_strtol.
+  build-linux:
+    name: build (linux ${{ matrix.arch }})
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    container: debian:12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      # Spinel's build runs Ruby scripts that need prism, which the Ruby of
+      # Debian 12 (3.1) does not bundle.
+      - name: Install the build tools
+        run: |
+          apt-get -o Acquire::Retries=3 update
+          apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            build-essential git ruby ruby-dev curl ca-certificates
+          gem install prism
+
+      - uses: actions/checkout@v7
+
+      - name: Build Spinel
+        run: |
+          git clone --depth 1 --branch "$SPINEL_VERSION" https://github.com/matz/spinel.git spinel
+          make -C spinel deps
+          make -C spinel -j"$(nproc)"
+
+      - name: Build munagi
+        run: make SPINEL_DIR="$PWD/spinel"
+
+      - name: Check the binary
+        run: |
+          test "$(./munagi version)" = "munagi $VERSION"
+          objdump -T munagi | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1
+          if objdump -T munagi | grep -E 'GLIBC_2\.(3[5-9]|[4-9][0-9])'; then
+            echo "::error::munagi needs a glibc newer than 2.34"
+            exit 1
+          fi
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: munagi-linux-${{ matrix.arch }}
+          path: munagi
+          if-no-files-found: error
+
+  build-darwin:
+    name: build (darwin arm64)
+    needs: version
+    runs-on: macos-15
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - uses: actions/checkout@v7
+
+      # Spinel's build runs Ruby scripts that need prism.
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+
+      - name: Build Spinel
+        run: |
+          git clone --depth 1 --branch "$SPINEL_VERSION" https://github.com/matz/spinel.git spinel
+          make -C spinel deps
+          make -C spinel -j"$(sysctl -n hw.ncpu)"
+
+      - name: Build munagi
+        run: make SPINEL_DIR="$PWD/spinel"
+
+      - name: Check the binary
+        run: |
+          test "$(./munagi version)" = "munagi $VERSION"
+          otool -l munagi | grep -A3 LC_BUILD_VERSION
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: munagi-darwin-arm64
+          path: munagi
+          if-no-files-found: error
+
+  release:
+    needs: [version, build-linux, build-darwin]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Each artifact is a directory munagi-<os>-<arch> holding the binary.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: munagi-*
+          path: build/bin
+
+      - name: Make the archives and checksums.txt
+        run: |
+          mkdir -p build/dist
+          for dir in build/bin/munagi-*; do
+            target=${dir#build/bin/munagi-}
+            # Artifacts do not keep file modes.
+            chmod +x "$dir/munagi"
+            cp LICENSE README.md "$dir/"
+            tar -czf "build/dist/munagi_${VERSION}_${target%-*}_${target#*-}.tar.gz" -C "$dir" munagi LICENSE README.md
+          done
+          cd build/dist
+          sha256sum -- *.tar.gz > checksums.txt
+          cat checksums.txt
+
+      # checksums.txt lists the archives, so attest them through it, then
+      # checksums.txt itself, then the binaries for a check of an installed
+      # munagi.
+      - name: Attest the archives
+        uses: actions/attest@v4
+        with:
+          subject-checksums: build/dist/checksums.txt
+
+      - name: Attest checksums.txt
+        uses: actions/attest@v4
+        with:
+          subject-path: build/dist/checksums.txt
+
+      - name: Attest the binaries
+        uses: actions/attest@v4
+        with:
+          subject-path: build/bin/munagi-*/munagi
+
+      - name: Create the release
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes build/dist/*
+        env:
+          GH_TOKEN: ${{ github.token }}
