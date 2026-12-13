@@ -18,3 +18,11 @@ create_table "posts", force: :cascade do |t|
 end
 
 add_foreign_key "posts", "users"
+
+create_view "active_users", sql_definition: <<-SQL
+  select `users`.`id` AS `id`,`users`.`name` AS `name`,`users`.`email` AS `email` from `users` where (0 <> `users`.`active`)
+SQL
+
+create_view "active_user_names", sql_definition: <<-SQL
+  select `active_users`.`name` AS `name` from `active_users`
+SQL

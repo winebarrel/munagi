@@ -48,3 +48,7 @@ create_table "reservations", force: :cascade do |t|
 end
 
 add_foreign_key "dept_emp", "departments", column: "dept_no", primary_key: "dept_no"
+
+create_view "active_users", sql_definition: "SELECT id, name FROM users WHERE active"
+
+create_view "active_user_names", sql_definition: "SELECT name FROM active_users"

@@ -29,6 +29,11 @@ module Munagi
 
       dropped = @drop_table ? @from.table_names.reject { |n| @to.tables.key?(n) } : []
 
+      changed_views = @to.views.keys.select { |n| !@from.views[n].nil? && !@from.views[n].same?(@to.views[n]) }
+      dropped_views = @drop_table ? @from.views.keys.reject { |n| @to.views.key?(n) } : []
+      add_dependent_views(changed_views, dropped_views)
+      view_drop_order(changed_views + dropped_views).each { |n| @sqls.concat(@d.drop_view(@from.views[n])) }
+
       @from.foreign_keys.each do |fk|
         next unless @to.tables.key?(fk.from_table) || dropped.include?(fk.from_table)
 
@@ -57,6 +62,10 @@ module Munagi
         next if !other.nil? && other.same?(fk)
 
         @sqls.concat(@d.add_foreign_key(fk))
+      end
+
+      @to.views.each_key do |n|
+        @sqls.concat(@d.create_view(@to.views[n])) if !@from.views.key?(n) || changed_views.include?(n)
       end
 
       @sqls
@@ -136,6 +145,27 @@ module Munagi
           Munagi.warn("enum `#{name}` is not in the Schemafile, but `#{users[0].name}` uses it")
         end
       end
+    end
+
+    # A view that uses one being dropped has to go too, and comes back with
+    # the definition in the Schemafile.
+    def add_dependent_views(changed, dropped)
+      loop do
+        gone = changed + dropped
+        more = @to.views.keys.select do |n|
+          !gone.include?(n) && @from.views.key?(n) && gone.any? { |g| @from.views[n].mentions?(g) }
+        end
+        break if more.empty?
+
+        changed.concat(more)
+      end
+    end
+
+    # Drop a view before the views it uses: the reverse of the Schemafile
+    # order, which creates a view after the views it uses.
+    def view_drop_order(names)
+      order = @to.views.keys + @from.views.keys.reject { |n| @to.views.key?(n) }
+      order.reverse.select { |n| names.include?(n) }
     end
 
     def find_fk(schema, fk)

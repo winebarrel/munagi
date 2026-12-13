@@ -171,6 +171,7 @@ module Munagi
         when "add_foreign_key" then add_foreign_key(n, path)
         when "enable_extension" then enable_extension(n, path)
         when "create_enum" then create_enum(n, path)
+        when "create_view" then create_view(n, path)
         when "execute" then execute(n, path)
         when "require", "require_relative" then require_file(n, path)
         else unsupported(path, n)
@@ -231,6 +232,25 @@ module Munagi
       col.enum_type = type
       apply_column_options(col, opts, path, n)
       col
+    end
+
+    # create_view "name", sql_definition: <<-SQL ... SQL, as scenic writes it.
+    def create_view(n, path)
+      args, opts_node = split_args(n)
+      name = arg_str(path, n, args[0], "view name")
+      raise Error, "#{where(path, n)}: view `#{name}` is already defined" if @schema.views.key?(name)
+
+      opts = Opts.new(where(path, n), opts_node)
+      opts.warn_unknown(%w[sql_definition materialized version])
+      sql = opts.str("sql_definition")
+      raise Error, "#{where(path, n)}: `sql_definition` is missing" if sql.nil?
+
+      view = View.new(name, Util.strip_sql(sql), opts.bool("materialized", false))
+      if view.materialized && !@d.supports_materialized_view?
+        raise Error, "#{where(path, n)}: materialized views are not supported on #{@d.name}"
+      end
+
+      @schema.views[name] = view
     end
 
     def execute(n, path)

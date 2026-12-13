@@ -163,12 +163,34 @@ module Munagi
     end
   end
 
+  class View
+    attr_accessor :name, :definition, :materialized
+
+    def initialize(name, definition, materialized)
+      @name = name
+      @definition = definition
+      @materialized = materialized
+    end
+
+    # Whether the query names `name`, a guess at whether it uses it.
+    def mentions?(name)
+      @definition.match?(/\b#{Regexp.escape(name)}\b/)
+    end
+
+    # Databases store a view's query in their own layout, so only spacing
+    # and case are ignored.
+    def same?(other)
+      @materialized == other.materialized && Util.squish(@definition).downcase == Util.squish(other.definition).downcase
+    end
+  end
+
   class Schema
-    attr_accessor :tables, :foreign_keys, :extensions, :executes, :enums
+    attr_accessor :tables, :foreign_keys, :extensions, :executes, :enums, :views
 
     def initialize
       @tables = {}
       @enums = {}
+      @views = {}
       @foreign_keys = []
       @extensions = []
       @executes = []
@@ -214,6 +236,11 @@ module Munagi
         @tables.delete(name)
       end
       @foreign_keys = @foreign_keys.select { |fk| Util.target?(fk.from_table, only, ignore) }
+      @views.each_key do |name|
+        next if Util.target?(name, only, ignore)
+
+        @views.delete(name)
+      end
     end
   end
 end

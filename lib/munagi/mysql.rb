@@ -331,6 +331,7 @@ module Munagi
       load_indexes(db, schema)
       load_foreign_keys(db, schema)
       load_check_constraints(db, schema)
+      load_views(db, schema)
       schema
     end
 
@@ -439,6 +440,20 @@ module Munagi
         idx.columns << col
         idx.lengths[col] = r.str("sub_part").to_i unless r["sub_part"].nil?
         idx.orders[col] = "desc" if r.str("ord") == "D"
+      end
+    end
+
+    # MySQL qualifies every name with the database; drop it so that the
+    # Schemafile does not depend on the database name.
+    def load_views(db, schema)
+      db.query(<<~SQL).each do |r|
+        SELECT TABLE_NAME AS name, VIEW_DEFINITION AS def, DATABASE() AS db
+        FROM information_schema.VIEWS
+        WHERE TABLE_SCHEMA = DATABASE()
+        ORDER BY TABLE_NAME
+      SQL
+        name = r.str("name")
+        schema.views[name] = View.new(name, Util.strip_sql(r.str("def").gsub(quote(r.str("db")) + ".", "")), false)
       end
     end
 

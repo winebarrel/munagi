@@ -12,7 +12,32 @@ module Munagi
       schema.table_names.each { |name| parts << dump_table(schema.tables[name]) }
       fks = foreign_keys(schema)
       parts << fks.map { |fk| dump_foreign_key(fk) }.join("\n") unless fks.empty?
+      view_order(schema).each { |name| parts << dump_view(schema.views[name]) }
       parts.join("\n\n") + "\n"
+    end
+
+    # Views by name, but each after the views it mentions, so that the
+    # Schemafile creates them in an order that works.
+    def view_order(schema)
+      names = schema.views.keys.sort
+      done = []
+      until names.empty?
+        ready = names.find do |n|
+          names.none? { |o| o != n && schema.views[n].mentions?(o) }
+        end
+        ready = names[0] if ready.nil?
+        done << ready
+        names.delete(ready)
+      end
+      done
+    end
+
+    # In the form scenic writes. The definition goes in a <<-SQL heredoc,
+    # where backslashes and #{ would be read as Ruby.
+    def dump_view(v)
+      body = heredoc_escape(v.definition)
+      body = body.lines.map { |l| l.strip.empty? ? "\n" : "  #{l.chomp}\n" }.join
+      "create_view #{v.name.inspect}, #{"materialized: true, " if v.materialized}sql_definition: <<-SQL\n#{body}SQL"
     end
 
     def enums(schema)
@@ -75,6 +100,15 @@ module Munagi
         parts << "name: #{c.name.inspect}"
       end
       "t.unique_constraint " + parts.join(", ")
+    end
+
+    def heredoc_escape(s)
+      out = +""
+      s.each_char.with_index do |ch, i|
+        out << "\\" if ch == "\\" || (ch == "#" && s[i + 1] == "{")
+        out << ch
+      end
+      out
     end
 
     def check_parts(t, c)

@@ -192,6 +192,21 @@ module Munagi
       raise Error, "enum types are not supported on #{name}; use t.column \"name\", \"enum(...)\""
     end
 
+    # Views. A view that changes is dropped and created again.
+    def create_view(v)
+      raise Error, "materialized views are not supported on #{name}" if v.materialized
+
+      ["CREATE VIEW #{quote(v.name)} AS\n#{v.definition}"]
+    end
+
+    def supports_materialized_view?
+      false
+    end
+
+    def drop_view(v)
+      ["DROP #{"MATERIALIZED " if v.materialized}VIEW #{quote(v.name)}"]
+    end
+
     # check, unique or exclusion
     def supports_constraint?(kind)
       kind == "check"

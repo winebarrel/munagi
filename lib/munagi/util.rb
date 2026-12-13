@@ -76,6 +76,11 @@ module Munagi
       ignore.none? { |re| Regexp.new(re).match?(name) }
     end
 
+    # A statement without surrounding space and trailing semicolons.
+    def self.strip_sql(s)
+      s.strip.sub(/;+\z/, "").strip
+    end
+
     # Rails' default names: chk_rails_..., uniq_rails_..., excl_rails_...
     def self.default_constraint_name(prefix, identifier)
       "#{prefix}_rails_" + Digest::SHA256.hexdigest(identifier)[0, 10]
