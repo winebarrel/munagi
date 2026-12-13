@@ -17,7 +17,7 @@ Download the archive for your platform from [Releases](https://github.com/wineba
 The archives, `checksums.txt` and the binary in each archive have GitHub attestations, which `gh` checks:
 
 ```sh
-gh attestation verify munagi_0.1.1_linux_amd64.tar.gz -R winebarrel/munagi
+gh attestation verify munagi_0.2.0_linux_amd64.tar.gz -R winebarrel/munagi
 ```
 
 The demo image bundles PostgreSQL and a sample Schemafile:
