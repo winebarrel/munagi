@@ -33,5 +33,6 @@ steps:
     stdout: |
       Apply `execute.schema`
       No change
+      -- execute statements (run on every apply)
       SELECT * FROM nowhere;
     stderr_match: "\\A\\[ERROR\\] .*nowhere"

@@ -1,4 +1,4 @@
-desc: "execute statements run after the schema changes, on every apply; the dry-run prints them, with one semicolon"
+desc: "execute statements run after the schema changes, on every apply; apply prints them under a header of their own, with one semicolon, so that a dry-run with no change says so before them"
 files:
   Schemafile: |
     create_table "logs", force: :cascade do |t|
@@ -19,6 +19,7 @@ steps:
         "msg" character varying,
         PRIMARY KEY ("id")
       );
+      -- execute statements (run on every apply)
       INSERT INTO logs (msg) VALUES ('applied');
       DELETE FROM logs WHERE id > 1;
     stderr: ""
@@ -31,6 +32,7 @@ steps:
         "msg" character varying,
         PRIMARY KEY ("id")
       );
+      -- execute statements (run on every apply)
       INSERT INTO logs (msg) VALUES ('applied');
       DELETE FROM logs WHERE id > 1;
     stderr: ""
@@ -39,6 +41,16 @@ steps:
     stdout: |
       Apply `Schemafile`
       No change
+      -- execute statements (run on every apply)
+      INSERT INTO logs (msg) VALUES ('applied');
+      DELETE FROM logs WHERE id > 1;
+    stderr: ""
+  - run: apply -c $URL --dry-run
+    status: 0
+    stdout: |
+      Apply `Schemafile` (dry-run)
+      No change
+      -- execute statements (run on every apply)
       INSERT INTO logs (msg) VALUES ('applied');
       DELETE FROM logs WHERE id > 1;
     stderr: ""

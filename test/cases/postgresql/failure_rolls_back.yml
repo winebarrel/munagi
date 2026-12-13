@@ -41,6 +41,7 @@ steps:
     stdout: |
       Apply `execute.schema`
       No change
+      -- execute statements (run on every apply)
       SELECT * FROM nowhere;
     stderr_match: "\\A\\[ERROR\\] execute.schema:1: .*nowhere(.|\\n)*[^.]\\n\\z"
   - run: apply -c $URL -f after.schema
