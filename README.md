@@ -37,10 +37,17 @@ munagi diff Schemafile database.yml
 
 `-c` takes a database.yml style file, an inline YAML string, a URL (`postgres://`, `mysql2://` or `trilogy://`) or a libpq keyword string. The `adapter` of a YAML config chooses the database: `postgresql`, `mysql2` or `trilogy`. In a YAML file, `<%= ENV["NAME"] %>` and `<%= ENV.fetch("NAME", "default") %>` are expanded. Other ERB is an error.
 
+Without `-c`, munagi takes the connection settings from `MUNAGI_CONFIG`, in any form that `-c` takes, and without `-E` the environment from `MUNAGI_ENV`. An empty variable counts as unset.
+
+```sh
+export MUNAGI_CONFIG=config/database.yml MUNAGI_ENV=production
+munagi apply -f Schemafile --dry-run
+```
+
 | option | |
 |---|---|
-| `-c`, `--config` | connection settings |
-| `-E`, `--env` | environment in the config (default: development) |
+| `-c`, `--config` | connection settings (default: `MUNAGI_CONFIG`) |
+| `-E`, `--env` | environment in the config (default: `MUNAGI_ENV`, or development) |
 | `-f`, `--file` | Schemafile to apply (default: Schemafile) |
 | `-o`, `--output` | file to export to (default: stdout) |
 | `--dry-run` | print the SQL without running it |
@@ -55,7 +62,7 @@ munagi diff Schemafile database.yml
 
 The `execute` statements are not compared with the database: they run on every apply, even when the schema has no change. `apply` prints them after the schema changes, or after `No change`, under the line `-- execute statements (run on every apply)`. `diff` does not print them.
 
-`diff` exits with 1 when the sources differ. To compare two Schemafiles, give `-c` to tell the database type.
+`diff` exits with 1 when the sources differ. To compare two Schemafiles, give `-c` or `MUNAGI_CONFIG` to tell the database type.
 
 ## Client libraries
 

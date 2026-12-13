@@ -28,6 +28,10 @@ Type@3ms "development:" Enter
 Type@3ms "  adapter: postgresql" Enter
 Type@3ms "  database: munagi_demo" Enter
 Type@3ms "EOF" Enter
+Sleep 1s
+Type "# munagi reads them from MUNAGI_CONFIG when -c is not given" Enter
+Sleep 1s
+Type "export MUNAGI_CONFIG=database.yml" Enter
 Sleep 2s
 
 # Schemafile
@@ -47,24 +51,18 @@ Sleep 3s
 Enter
 Type "# Preview the SQL" Enter
 Sleep 1s
-Type "munagi apply -c database.yml --dry-run" Enter
+Type "munagi apply --dry-run" Enter
 Sleep 4s
 
 # Apply
-Hide
-Type "clear" Enter
-Sleep 300ms
-Show
+Enter
 Type "# Apply the Schemafile to the database" Enter
 Sleep 1s
-Type "munagi apply -c database.yml" Enter
+Type "munagi apply" Enter
 Sleep 4s
 
 # Modify
-Hide
-Type "clear" Enter
-Sleep 300ms
-Show
+Enter
 Type "# Add a column and a table to the Schemafile" Enter
 Sleep 1s
 Type "cp Schemafile Schemafile.bak" Enter
@@ -85,10 +83,7 @@ Type "diff -u --color Schemafile.bak Schemafile" Enter
 Sleep 4s
 
 # Diff
-Hide
-Type "clear" Enter
-Sleep 300ms
-Show
+Enter
 Type "# Compare the database with the Schemafile" Enter
 Sleep 1s
 Type "munagi diff database.yml Schemafile" Enter
@@ -98,22 +93,19 @@ Sleep 4s
 Enter
 Type "# Apply only the difference" Enter
 Sleep 1s
-Type "munagi apply -c database.yml" Enter
+Type "munagi apply" Enter
 Sleep 4s
 
 # Verify
 Enter
 Type "# Nothing is left to apply" Enter
 Sleep 1s
-Type "munagi apply -c database.yml --dry-run" Enter
+Type "munagi apply --dry-run" Enter
 Sleep 3s
 
 # Export
-Hide
-Type "clear" Enter
-Sleep 300ms
-Show
+Enter
 Type "# Export the database schema" Enter
 Sleep 1s
-Type "munagi export -c database.yml" Enter
+Type "munagi export" Enter
 Sleep 6s
