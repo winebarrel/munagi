@@ -92,7 +92,7 @@ jobs:
   build-darwin:
     name: build (darwin arm64)
     needs: version
-    runs-on: macos-15
+    runs-on: macos-26
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
