@@ -1,6 +1,6 @@
 module Munagi
   class MySQL < Dialect
-    TYPES = (COMMON_TYPES + %w[blob unsigned_integer unsigned_bigint]).freeze
+    TYPES = (COMMON_TYPES + %w[blob unsigned_integer unsigned_bigint serial bigserial]).freeze
     INT_TYPES = %w[tinyint smallint mediumint int bigint].freeze
     TEXT_SIZES = { "tiny" => "tinytext", "medium" => "mediumtext", "long" => "longtext" }.freeze
     BLOB_SIZES = { "tiny" => "tinyblob", "medium" => "mediumblob", "long" => "longblob" }.freeze
