@@ -72,79 +72,87 @@ module Munagi
       end.parse!(@argv)
     end
 
-    def connect
+    def spec
       raise Error, "-c (--config) is required" if @config.nil?
 
-      PG.new(Config.conninfo(@config, @env))
+      Config.load(@config, @env)
     end
 
-    def load_db(pg)
-      s = Introspect.load(pg)
+    def load_db(spec)
+      db = DB.new(spec)
+      begin
+        s = spec.dialect.introspect(db)
+      ensure
+        db.close
+      end
       s.filter!(@tables, @ignore_tables)
       s
     end
 
-    def load_dsl(path)
+    def load_dsl(dialect, path)
       raise Error, "No Schemafile found (looking for: #{path})" unless File.exist?(path)
 
-      s = DSL.load(path)
+      s = DSL.load(dialect, path)
       s.filter!(@tables, @ignore_tables)
       s
     end
 
     def apply
-      to = load_dsl(@file)
-      pg = connect
-      begin
-        from = load_db(pg)
-        sqls = Diff.statements(from, to, @drop_table)
-        puts "Apply `#{@file}`#{@dry_run ? ' (dry-run)' : ''}"
-        puts "No change" if sqls.empty?
+      sp = spec
+      dialect = sp.dialect
+      to = load_dsl(dialect, @file)
+      from = load_db(sp)
+      sqls = Diff.statements(dialect, from, to, @drop_table)
+      puts "Apply `#{@file}`#{@dry_run ? ' (dry-run)' : ''}"
+      puts "No change" if sqls.empty?
+      if @dry_run
+        sqls.each { |sql| puts "#{sql};" }
+        to.executes.each { |sql| puts "#{sql.strip};" }
+        return 0
+      end
 
-        unless sqls.empty?
-          pg.exec("BEGIN") unless @dry_run
-          begin
-            sqls.each do |sql|
-              puts "#{sql};"
-              pg.exec(sql) unless @dry_run
-            end
-            pg.exec("COMMIT") unless @dry_run
-          rescue Error => e
-            pg.exec("ROLLBACK")
-            raise e
+      db = DB.new(sp)
+      begin
+        tx = dialect.transactional? && !sqls.empty?
+        db.exec("BEGIN") if tx
+        begin
+          sqls.each do |sql|
+            puts "#{sql};"
+            db.exec(sql)
           end
+          db.exec("COMMIT") if tx
+        rescue Error => e
+          db.exec("ROLLBACK") if tx
+          raise e
         end
 
         to.executes.each do |sql|
           puts "#{sql.strip};"
-          pg.exec(sql) unless @dry_run
+          db.exec(sql)
         end
       ensure
-        pg.close
+        db.close
       end
       0
     end
 
     def export
-      pg = connect
-      begin
-        schema = load_db(pg)
-      ensure
-        pg.close
-      end
+      sp = spec
+      schema = load_db(sp)
+      dumper = Dumper.new(sp.dialect)
 
       if @split
-        export_split(schema)
+        export_split(dumper, schema)
       elsif @output.nil?
-        print Dumper.dump(schema)
+        print dumper.dump(schema)
       else
         puts "Export Schema to `#{@output}`"
-        File.write(@output, Dumper.dump(schema))
+        File.write(@output, dumper.dump(schema))
       end
       0
     end
 
-    def export_split(schema)
+    def export_split(dumper, schema)
       out = @output || "Schemafile"
       dir = File.dirname(out)
       puts "Export Schema"
@@ -152,9 +160,9 @@ module Munagi
       lines << "" unless lines.empty?
       schema.table_names.each do |name|
         file = "#{name}.schema"
-        body = [Dumper.dump_table(schema.tables[name])]
-        fks = Dumper.foreign_keys_of(schema, name)
-        body << fks.map { |fk| Dumper.dump_foreign_key(fk) }.join("\n") unless fks.empty?
+        body = [dumper.dump_table(schema.tables[name])]
+        fks = dumper.foreign_keys_of(schema, name)
+        body << fks.map { |fk| dumper.dump_foreign_key(fk) }.join("\n") unless fks.empty?
         puts "  write `#{File.join(dir, file)}`"
         File.write(File.join(dir, file), body.join("\n\n") + "\n")
         lines << "require #{file.inspect}"
@@ -166,23 +174,25 @@ module Munagi
     def diff
       raise Error, "diff needs two sources: munagi diff SRC1 SRC2" if @argv.length != 2
 
-      from = load_source(@argv[0])
-      to = load_source(@argv[1])
-      sqls = Diff.statements(from, to, @drop_table)
+      specs = @argv.map { |src| dsl_source?(src) ? nil : Config.load(src, @env) }
+      db_spec = specs.compact.first
+      dialect = if !db_spec.nil?
+                  db_spec.dialect
+                elsif !@config.nil?
+                  spec.dialect
+                else
+                  raise Error, "two Schemafiles need -c to tell the database type"
+                end
+
+      from = specs[0].nil? ? load_dsl(dialect, @argv[0]) : load_db(specs[0])
+      to = specs[1].nil? ? load_dsl(dialect, @argv[1]) : load_db(specs[1])
+      sqls = Diff.statements(dialect, from, to, @drop_table)
       sqls.each { |sql| puts "#{sql};" }
       sqls.empty? ? 0 : 1
     end
 
-    def load_source(src)
-      return load_dsl(src) if File.exist?(src) && !src.match?(/\.ya?ml\z/)
-
-      @config = src
-      pg = connect
-      begin
-        load_db(pg)
-      ensure
-        pg.close
-      end
+    def dsl_source?(src)
+      File.exist?(src) && !src.match?(/\.ya?ml\z/)
     end
   end
 end

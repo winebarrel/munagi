@@ -1,0 +1,198 @@
+module Munagi
+  # A Rails column type with its options, as written in the Schemafile.
+  # precision is -1 when the option is absent and nil for `precision: nil`.
+  class TypeSpec
+    attr_accessor :type, :limit, :precision, :scale, :unsigned, :size
+
+    def initialize(type)
+      @type = type
+      @limit = nil
+      @precision = -1
+      @scale = nil
+      @unsigned = false
+      @size = nil
+    end
+  end
+
+  # How a column type is written in the Schemafile: `t.<type> "name", <opts>`.
+  # opts come before `default:`, suffix after `comment:`.
+  class DumpType
+    attr_reader :type, :opts, :raw, :suffix
+
+    def initialize(type, opts, raw = nil, suffix = [])
+      @type = type
+      @opts = opts
+      @raw = raw
+      @suffix = suffix
+    end
+  end
+
+  # What differs between databases: types, reading the schema, DDL and the
+  # details of the Schemafile.
+  class Dialect
+    COMMON_TYPES = %w[
+      string text integer bigint float decimal numeric boolean date datetime timestamp time binary json
+    ].freeze
+
+    def name
+      ""
+    end
+
+    def column_types
+      COMMON_TYPES
+    end
+
+    def to_sql(spec)
+      raise Error, "unknown column type: #{spec.type}"
+    end
+
+    def canonical(sql)
+      Util.squish(sql.downcase)
+    end
+
+    def numeric?(sql)
+      false
+    end
+
+    def from_sql(sql)
+      DumpType.new("column", [], sql)
+    end
+
+    def quote(name)
+      name
+    end
+
+    def literal(s)
+      "'" + s.gsub("'", "''") + "'"
+    end
+
+    def transactional?
+      false
+    end
+
+    def introspect(db)
+      Schema.new
+    end
+
+    def default_pk_type
+      "bigint"
+    end
+
+    def pk_default(type)
+      nil
+    end
+
+    def same_type?(a, b)
+      a.array == b.array && canonical(a.sql_type) == canonical(b.sql_type)
+    end
+
+    def same_default?(a, b)
+      x = a.default
+      y = b.default
+      return y.nil? if x.nil?
+      return false if y.nil?
+
+      x.same?(y, numeric?(a.sql_type) && !a.array)
+    end
+
+    # Attributes besides type, default, null and comment. `desired` is the
+    # Schemafile side.
+    def same_extra?(current, desired)
+      true
+    end
+
+    def same_column?(a, b)
+      same_type?(a, b) && same_default?(a, b) && a.null == b.null && a.comment == b.comment && same_extra?(a, b)
+    end
+
+    def value_sql(v)
+      case v.kind
+      when "str" then literal(v.text)
+      when "bool" then v.text.upcase
+      else v.text
+      end
+    end
+
+    # DDL. Each returns a list of statements.
+
+    def create_extension(name)
+      Munagi.warn("enable_extension is ignored on #{self.name}")
+      []
+    end
+
+    def create_table(t)
+      []
+    end
+
+    def drop_table(name)
+      ["DROP TABLE #{quote(name)}"]
+    end
+
+    def add_column(t, c)
+      []
+    end
+
+    def drop_column(t, c)
+      ["ALTER TABLE #{quote(t.name)} DROP COLUMN #{quote(c.name)}"]
+    end
+
+    def alter_column(t, current, desired)
+      []
+    end
+
+    def create_index(i)
+      []
+    end
+
+    def drop_index(i)
+      []
+    end
+
+    def table_comment(t)
+      []
+    end
+
+    def table_options_differ(current, desired)
+      nil
+    end
+
+    def drop_foreign_key(fk)
+      []
+    end
+
+    def add_foreign_key(fk)
+      action = { "cascade" => "CASCADE", "nullify" => "SET NULL", "restrict" => "RESTRICT" }
+      s = "ALTER TABLE #{quote(fk.from_table)} ADD CONSTRAINT #{quote(fk.name)} FOREIGN KEY (" +
+          fk.columns.map { |c| quote(c) }.join(", ") + ") REFERENCES #{quote(fk.to_table)} (" +
+          fk.primary_key.map { |c| quote(c) }.join(", ") + ")"
+      s += " ON DELETE #{action[fk.on_delete]}" unless fk.on_delete.nil?
+      s += " ON UPDATE #{action[fk.on_update]}" unless fk.on_update.nil?
+      [s]
+    end
+
+    # An index the database keeps for its own reasons, which the Schemafile
+    # need not declare.
+    def implicit_index?(index, schema)
+      false
+    end
+
+    # Schemafile output.
+
+    def table_options(t)
+      []
+    end
+
+    def column_options(c, t)
+      []
+    end
+
+    def index_options(i)
+      []
+    end
+
+    # The create_table option for an auto-generated integer key.
+    def serial_integer_id
+      "id: :integer"
+    end
+  end
+end
