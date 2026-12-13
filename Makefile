@@ -54,7 +54,7 @@ $(COV_DIR)/munagi.o: $(SRCS)
 
 munagi-cov: $(COV_OBJS)
 	$(CC) --coverage -o $@ $(COV_OBJS) $(PRISM_LIB) \
-	  $$($(SPINEL) munagi.rb --print-build | awk '$$1 == "runtime" || $$1 == "lib" { print $$2 }') -ldl
+	  $$($(SPINEL) munagi.rb --print-build | awk '$$1 == "runtime" || $$1 == "link" || $$1 == "lib" { print $$2 }') -ldl
 
 coverage: munagi-cov
 	rm -f $(COV_DIR)/*.gcda
