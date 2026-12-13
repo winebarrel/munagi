@@ -22,5 +22,8 @@
     }
   ],
   "minimumReleaseAge": "7 days",
-  "automerge": true
+  "automerge": true,
+  "vulnerabilityAlerts": {
+    "enabled": false
+  }
 }
