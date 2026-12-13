@@ -47,15 +47,16 @@ to: |
   end
 
   create_view "active_users", sql_definition: <<-SQL
-    SELECT id,
-        name,
-        email
+    SELECT users.id,
+        users.name,
+        users.email
        FROM users
-      WHERE active
+         JOIN posts ON posts.user_id = users.id
+      WHERE users.active
   SQL
 
   create_view "active_user_names", sql_definition: <<-SQL
-    SELECT name
+    SELECT count(*) AS count
        FROM active_users
   SQL
 
@@ -131,11 +132,12 @@ sql: |
   ALTER TABLE "posts" ADD CONSTRAINT "fk_rails_5b5ddfd518" FOREIGN KEY ("user_id") REFERENCES "users" ("id");
   ALTER TABLE "dept_emp" ADD CONSTRAINT "fk_rails_1508e7e20e" FOREIGN KEY ("dept_no") REFERENCES "divisions" ("dept_no");
   CREATE VIEW "active_users" AS
-  SELECT id,
-        name,
-        email
+  SELECT users.id,
+        users.name,
+        users.email
        FROM users
-      WHERE active;
+         JOIN posts ON posts.user_id = users.id
+      WHERE users.active;
   CREATE VIEW "active_user_names" AS
-  SELECT name
+  SELECT count(*) AS count
        FROM active_users;

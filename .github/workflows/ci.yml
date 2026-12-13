@@ -32,14 +32,29 @@ jobs:
           bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
           ./actionlint -color
 
-  test:
+  # One job for each supported major version (see endoflife.date). The job
+  # with the newest of both also measures coverage. A service whose image is
+  # empty is not started.
+  test-db:
+    name: test (${{ matrix.name }})
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write # Codecov OIDC upload
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: postgresql 15, postgresql: "15" }
+          - { name: postgresql 16, postgresql: "16" }
+          - { name: postgresql 17, postgresql: "17" }
+          - { name: postgresql 18, postgresql: "18" }
+          - { name: mysql 8.4, mysql: "8.4" }
+          - { name: mysql 9.7, mysql: "9.7" }
+          - { name: postgresql 19 and mysql 26.10, postgresql: "19", mysql: "26.10", coverage: true }
     services:
       postgres:
-        image: postgres:17
+        image: ${{ matrix.postgresql && format('postgres:{0}', matrix.postgresql) || '' }}
         env:
           POSTGRES_PASSWORD: pass
         ports:
@@ -50,7 +65,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
       mysql:
-        image: mysql:8.4
+        image: ${{ matrix.mysql && format('mysql:{0}', matrix.mysql) || '' }}
         env:
           MYSQL_ROOT_PASSWORD: pass
         ports:
@@ -60,6 +75,9 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 30
+    env:
+      MUNAGI_TEST_PG_URL: ${{ matrix.postgresql && 'postgres://postgres:pass@127.0.0.1:5432/munagi_test' || '' }}
+      MUNAGI_TEST_MYSQL_URL: ${{ matrix.mysql && 'mysql2://root:pass@127.0.0.1:3306/munagi_test' || '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -71,6 +89,7 @@ jobs:
       # The runner has the MySQL client and libmysqlclient. Installing MySQL
       # packages would upgrade mysql-server, which fails next to the service.
       - name: Install the PostgreSQL client
+        if: matrix.postgresql
         run: |
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get -o Acquire::Retries=3 install -y --no-upgrade postgresql-client
@@ -93,20 +112,27 @@ jobs:
         run: make SPINEL_DIR="$PWD/spinel"
 
       - name: Test
-        env:
-          MUNAGI_TEST_PG_URL: postgres://postgres:pass@127.0.0.1:5432/munagi_test
-          MUNAGI_TEST_MYSQL_URL: mysql2://root:pass@127.0.0.1:3306/munagi_test
         run: make test SPINEL_DIR="$PWD/spinel"
 
       - name: Test with coverage
-        env:
-          MUNAGI_TEST_PG_URL: postgres://postgres:pass@127.0.0.1:5432/munagi_test
-          MUNAGI_TEST_MYSQL_URL: mysql2://root:pass@127.0.0.1:3306/munagi_test
+        if: matrix.coverage
         run: make coverage SPINEL_DIR="$PWD/spinel"
 
       - uses: codecov/codecov-action@v7
+        if: matrix.coverage
         with:
           files: build/cov/codecov.json
           disable_search: true
           plugins: noop
           use_oidc: true
+
+  # The required check: passes when every job of the matrix passes.
+  test:
+    if: always()
+    needs: test-db
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the matrix
+        run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.test-db.result }}

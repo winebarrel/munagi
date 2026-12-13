@@ -51,9 +51,9 @@ to: |
 
   add_foreign_key "dept_emp", "departments", column: "dept_no", primary_key: "dept_no"
 
-  create_view "active_users", sql_definition: "SELECT id, name FROM users WHERE active"
+  create_view "active_users", sql_definition: "SELECT users.id, users.name FROM users JOIN posts ON posts.user_id = users.id WHERE users.active"
 
-  create_view "active_user_names", sql_definition: "SELECT name FROM active_users"
+  create_view "active_user_names", sql_definition: "SELECT count(*) AS count FROM active_users"
 
   create_table "events", primary_key: ["id", "created_at"], options: "PARTITION BY RANGE (created_at)", force: :cascade do |t|
     t.bigserial "id", null: false
@@ -131,6 +131,6 @@ sql: |
   ALTER TABLE "posts" ADD CONSTRAINT "fk_rails_5b5ddfd518" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   ALTER TABLE "dept_emp" ADD CONSTRAINT "fk_rails_1508e7e20e" FOREIGN KEY ("dept_no") REFERENCES "departments" ("dept_no");
   CREATE VIEW "active_users" AS
-  SELECT id, name FROM users WHERE active;
+  SELECT users.id, users.name FROM users JOIN posts ON posts.user_id = users.id WHERE users.active;
   CREATE VIEW "active_user_names" AS
-  SELECT name FROM active_users;
+  SELECT count(*) AS count FROM active_users;
