@@ -303,6 +303,18 @@ module Munagi
       ["ALTER TABLE #{quote(t.name)} VALIDATE CONSTRAINT #{quote(desired.name)}"]
     end
 
+    def change_primary_key(current, desired, sqls)
+      out = []
+      unless current.primary_key.empty?
+        out << "ALTER TABLE #{quote(desired.name)} DROP CONSTRAINT #{quote(current.primary_key_name || "#{current.name}_pkey")}"
+      end
+      out.concat(sqls)
+      unless desired.primary_key.empty?
+        out << "ALTER TABLE #{quote(desired.name)} ADD PRIMARY KEY (#{desired.primary_key.map { |c| quote(c) }.join(", ")})"
+      end
+      out
+    end
+
     def drop_foreign_key(fk)
       ["ALTER TABLE #{quote(fk.from_table)} DROP CONSTRAINT #{quote(fk.name)}"]
     end
@@ -462,15 +474,19 @@ module Munagi
 
     def load_primary_keys(db, schema)
       db.query(<<~SQL).each do |r|
-        SELECT c.relname, a.attname
+        SELECT c.relname, a.attname, ic.relname AS pkname
         FROM pg_index i
         JOIN pg_class c ON c.oid = i.indrelid
+        JOIN pg_class ic ON ic.oid = i.indexrelid
         JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
         WHERE i.indisprimary AND c.relnamespace = current_schema()::regnamespace
         ORDER BY c.relname, array_position(i.indkey::int2[], a.attnum)
       SQL
         t = schema.tables[r.str("relname")]
-        t.primary_key << r.str("attname") unless t.nil?
+        next if t.nil?
+
+        t.primary_key << r.str("attname")
+        t.primary_key_name = r.str("pkname")
       end
     end
 

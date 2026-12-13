@@ -34,6 +34,9 @@ module Munagi
       string text integer bigint float decimal numeric boolean date datetime timestamp time binary json
     ].freeze
 
+    # --allow-pk-change
+    attr_accessor :allow_pk_change
+
     def name
       ""
     end
@@ -126,6 +129,12 @@ module Munagi
 
     def drop_table(name)
       ["DROP TABLE #{quote(name)}"]
+    end
+
+    # Change the primary key of `current` to that of `desired`. sqls are the
+    # changes to the columns of the old and new keys.
+    def change_primary_key(_current, _desired, sqls)
+      sqls
     end
 
     def rename_table(old, new)

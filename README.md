@@ -26,6 +26,7 @@ munagi diff Schemafile database.yml
 | `-o`, `--output` | file to export to (default: stdout) |
 | `--dry-run` | print the SQL without running it |
 | `--drop-table` | drop tables that are missing from the Schemafile |
+| `--allow-pk-change` | change primary keys; without it a difference is only warned about |
 | `--split` | export each table to its own file |
 | `-t`, `--tables` | only these tables |
 | `--ignore-tables` | skip tables matching these regexps |
@@ -83,7 +84,9 @@ MySQL (8.0 or later):
 - index options `length` and `type: :fulltext` or `:spatial`
 - an index MySQL creates for a foreign key need not be declared
 
-Not supported yet: views, partitions and primary key changes.
+Primary keys change only with `--allow-pk-change`. When the key columns stay the same, only the columns are changed; otherwise the key is dropped and added again, which fails while foreign keys refer to it.
+
+Not supported yet: views and partitions.
 
 Differences from Ridgepole:
 

@@ -1,0 +1,11 @@
+create_table "a", force: :cascade do |t|
+  t.string "name"
+end
+
+create_table "b", primary_key: ["x", "y"], force: :cascade do |t|
+  t.integer "x", null: false
+  t.integer "y", null: false
+end
+
+create_table "c", primary_key: "code", id: :string, force: :cascade do |t|
+end

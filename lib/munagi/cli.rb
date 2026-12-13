@@ -22,6 +22,7 @@ module Munagi
       @output = nil
       @dry_run = false
       @drop_table = false
+      @allow_pk_change = false
       @split = false
       @tables = []
       @ignore_tables = []
@@ -66,6 +67,7 @@ module Munagi
         o.on("-o", "--output SCHEMAFILE", "file to export to (default: stdout)") { |v| @output = v }
         o.on("--dry-run", "show the SQL without running it") { @dry_run = true }
         o.on("--drop-table", "drop tables missing from the Schemafile") { @drop_table = true }
+        o.on("--allow-pk-change", "change primary keys") { @allow_pk_change = true }
         o.on("--split", "export each table to its own file") { @split = true }
         o.on("-t", "--tables TABLES", Array, "only these tables") { |v| @tables = v }
         o.on("--ignore-tables REGEX_LIST", Array, "skip tables matching these regexps") { |v| @ignore_tables = v }
@@ -102,6 +104,7 @@ module Munagi
       dialect = sp.dialect
       to = load_dsl(dialect, @file)
       from = load_db(sp)
+      dialect.allow_pk_change = @allow_pk_change
       sqls = Diff.statements(dialect, from, to, @drop_table)
       puts "Apply `#{@file}`#{" (dry-run)" if @dry_run}"
       puts "No change" if sqls.empty?
@@ -190,6 +193,7 @@ module Munagi
 
       from = specs[0].nil? ? load_dsl(dialect, @argv[0]) : load_db(specs[0])
       to = specs[1].nil? ? load_dsl(dialect, @argv[1]) : load_db(specs[1])
+      dialect.allow_pk_change = @allow_pk_change
       sqls = Diff.statements(dialect, from, to, @drop_table)
       sqls.each { |sql| puts "#{sql};" }
       sqls.empty? ? 0 : 1

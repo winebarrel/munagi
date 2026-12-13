@@ -215,13 +215,24 @@ module Munagi
       [sql]
     end
 
+    # One ALTER TABLE, since MySQL checks only the result: an AUTO_INCREMENT
+    # column must be a key at the end, not after each step.
+    def change_primary_key(current, desired, sqls)
+      prefix = "ALTER TABLE #{quote(desired.name)} "
+      clauses = []
+      clauses << "DROP PRIMARY KEY" unless current.primary_key.empty?
+      sqls.each { |s| clauses << (s.start_with?(prefix) ? s[prefix.length..] : s) }
+      clauses << "ADD PRIMARY KEY (#{desired.primary_key.map { |c| quote(c) }.join(", ")})" unless desired.primary_key.empty?
+      [prefix + clauses.join(", ")]
+    end
+
     def add_column(t, c)
       ["ALTER TABLE #{quote(t.name)} ADD COLUMN #{column_def(c, c.collation)}"]
     end
 
     def alter_column(t, current, desired)
-      if current.serial? != desired.serial? && t.primary_key.include?(desired.name)
-        Munagi.warn("AUTO_INCREMENT of `#{t.name}.#{desired.name}` differs, but munagi does not change primary keys")
+      if current.serial? != desired.serial? && t.primary_key.include?(desired.name) && !allow_pk_change
+        Munagi.warn("AUTO_INCREMENT of `#{t.name}.#{desired.name}` differs; use --allow-pk-change to change it")
         return []
       end
 
