@@ -19,7 +19,7 @@ end
 create_table "posts", force: :cascade do |t|
   t.references "user", null: false, foreign_key: true
   t.string "title", default: "it's"
-  t.text "body"
+  t.text "content", renamed_from: "body"
   t.datetime "deleted_at"
   t.index ["title"], name: "idx_title", where: "deleted_at IS NOT NULL"
 end

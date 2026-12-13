@@ -128,6 +128,14 @@ module Munagi
       ["DROP TABLE #{quote(name)}"]
     end
 
+    def rename_table(old, new)
+      ["ALTER TABLE #{quote(old)} RENAME TO #{quote(new)}"]
+    end
+
+    def rename_column(table, old, new)
+      ["ALTER TABLE #{quote(table)} RENAME COLUMN #{quote(old)} TO #{quote(new)}"]
+    end
+
     def add_column(_t, _c)
       []
     end

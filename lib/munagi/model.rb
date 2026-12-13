@@ -40,12 +40,13 @@ module Munagi
   end
 
   class Column
-    attr_accessor :name, :sql_type, :array, :null, :default, :comment, :collation, :enum_type
+    attr_accessor :name, :sql_type, :array, :null, :default, :comment, :collation, :enum_type, :renamed_from
 
     def initialize(name, sql_type)
       @name = name
       @sql_type = sql_type
       @enum_type = nil
+      @renamed_from = nil
       @array = false
       @null = true
       @default = nil
@@ -132,10 +133,12 @@ module Munagi
   end
 
   class Table
-    attr_accessor :name, :columns, :primary_key, :indexes, :comment, :charset, :collation, :engine, :constraints
+    attr_accessor :name, :columns, :primary_key, :indexes, :comment, :charset, :collation, :engine, :constraints,
+                  :renamed_from
 
     def initialize(name)
       @name = name
+      @renamed_from = nil
       @columns = []
       @primary_key = []
       @indexes = []
@@ -172,6 +175,35 @@ module Munagi
 
     def table_names
       @tables.keys.sort
+    end
+
+    # Rename a table and every reference to it.
+    def rename_table(old, new)
+      t = @tables.delete(old)
+      t.name = new
+      @tables[new] = t
+      t.indexes.each { |i| i.table = new }
+      t.constraints.each { |c| c.table = new }
+      @foreign_keys.each do |fk|
+        fk.from_table = new if fk.from_table == old
+        fk.to_table = new if fk.to_table == old
+      end
+    end
+
+    # Rename a column and every reference to it by name.
+    def rename_column(table, old, new)
+      t = @tables[table]
+      t.column(old).name = new
+      t.primary_key = t.primary_key.map { |c| c == old ? new : c }
+      t.indexes.each do |i|
+        i.columns = i.columns.map { |c| c == old ? new : c }
+        i.orders[new] = i.orders.delete(old) if i.orders.key?(old)
+        i.lengths[new] = i.lengths.delete(old) if i.lengths.key?(old)
+      end
+      @foreign_keys.each do |fk|
+        fk.columns = fk.columns.map { |c| c == old ? new : c } if fk.from_table == table
+        fk.primary_key = fk.primary_key.map { |c| c == old ? new : c } if fk.to_table == table
+      end
     end
 
     def filter!(only, ignore)
