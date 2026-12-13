@@ -131,6 +131,8 @@ check "unique constraints are PostgreSQL only" "$(error_of 'create_table "a" do 
   "[ERROR] $TMP/bad.schema:2: unique constraints are not supported on mysql; use a unique index"
 check "materialized views are PostgreSQL only" "$(error_of 'create_view "v", materialized: true, sql_definition: "SELECT 1"\n' mysql2://127.0.0.1:1/none)" \
   "[ERROR] $TMP/bad.schema:1: materialized views are not supported on mysql"
+check "create_partition is PostgreSQL only" "$(error_of 'create_partition "p", partition_of: "t", default: true\n' mysql2://127.0.0.1:1/none)" \
+  "[ERROR] $TMP/bad.schema:1: create_partition is not supported on mysql; give the partitions in options: \"PARTITION BY ...\""
 check "unknown options are warned about" "$(error_of 'create_table "a", foo: 1 do |t|\nend\n')" \
   "[WARN] $TMP/bad.schema:1: option \`foo\` is not supported and ignored"
 

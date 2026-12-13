@@ -26,3 +26,8 @@ SQL
 create_view "active_user_names", sql_definition: <<-SQL
   select `active_users`.`name` AS `name` from `active_users`
 SQL
+
+create_table "logs", primary_key: ["id", "logged_on"], options: "PARTITION BY RANGE (year(logged_on)) (PARTITION p2024 VALUES LESS THAN (2025), PARTITION pmax VALUES LESS THAN MAXVALUE)", force: :cascade do |t|
+  t.bigint "id", null: false
+  t.date "logged_on", null: false
+end

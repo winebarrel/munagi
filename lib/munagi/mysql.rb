@@ -212,6 +212,7 @@ module Munagi
       opts << "COMMENT=#{literal(t.comment)}" unless t.comment.nil?
       sql = "CREATE TABLE #{quote(t.name)} (\n" + defs.join(",\n") + "\n)"
       sql += " " + opts.join(" ") unless opts.empty?
+      sql += "\nPARTITION BY #{t.partition_by}" unless t.partition_by.nil?
       [sql]
     end
 
@@ -277,6 +278,17 @@ module Munagi
       nil
     end
 
+    # MySQL quotes names and adds ENGINE to each partition.
+    def same_partitioning?(a, b)
+      super(partitioning_key(a), partitioning_key(b))
+    end
+
+    def partitioning_key(s)
+      return nil if s.nil?
+
+      s.delete("`").gsub(/\s*ENGINE\s*=\s*\w+/i, "").gsub(/\s+/, "")
+    end
+
     def option_of(t, key)
       case key
       when "charset" then t.charset
@@ -301,7 +313,10 @@ module Munagi
       opts = []
       opts << "charset: #{t.charset.inspect}" unless t.charset.nil?
       opts << "collation: #{t.collation.inspect}" unless t.collation.nil?
-      opts << "options: #{"ENGINE=#{t.engine}".inspect}" if !t.engine.nil? && t.engine != "InnoDB"
+      options = []
+      options << "ENGINE=#{t.engine}" if !t.engine.nil? && t.engine != "InnoDB"
+      options << "PARTITION BY #{t.partition_by}" unless t.partition_by.nil?
+      opts << "options: #{options.join(" ").inspect}" unless options.empty?
       opts
     end
 
@@ -354,7 +369,7 @@ module Munagi
 
     def load_tables(db, schema)
       db.query(<<~SQL).each do |r|
-        SELECT t.TABLE_NAME AS name, t.TABLE_COMMENT AS comment, t.ENGINE AS engine,
+        SELECT t.TABLE_NAME AS name, t.TABLE_COMMENT AS comment, t.ENGINE AS engine, t.CREATE_OPTIONS AS create_options,
                t.TABLE_COLLATION AS collation, c.CHARACTER_SET_NAME AS charset
         FROM information_schema.TABLES t
         LEFT JOIN information_schema.COLLATIONS c ON c.COLLATION_NAME = t.TABLE_COLLATION
@@ -366,8 +381,18 @@ module Munagi
         t.engine = r["engine"]
         t.collation = r["collation"]
         t.charset = r["charset"]
+        t.partition_by = partition_clause(db, t.name) if (r["create_options"] || "").include?("partitioned")
         schema.tables[t.name] = t
       end
+    end
+
+    # The PARTITION BY clause, which only SHOW CREATE TABLE has whole.
+    def partition_clause(db, table)
+      sql = ""
+      db.query("SHOW CREATE TABLE #{quote(table)}").each { |r| sql = r.str("Create Table") }
+      m = sql.match(%r{/\*!\d+ PARTITION BY (.+?)\s*\*/\s*\z}m)
+      # Every partition has the table's engine; leave it out.
+      m.nil? ? nil : Util.squish(m[1].gsub(/\s*ENGINE = \w+/, ""))
     end
 
     def load_columns(db, schema)

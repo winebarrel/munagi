@@ -11,9 +11,31 @@ module Munagi
       parts << enums(schema).join("\n") unless schema.enums.empty?
       schema.table_names.each { |name| parts << dump_table(schema.tables[name]) }
       fks = foreign_keys(schema)
+      parts << dump_partitions(schema).join("\n") unless schema.partitions.empty?
       parts << fks.map { |fk| dump_foreign_key(fk) }.join("\n") unless fks.empty?
       view_order(schema).each { |name| parts << dump_view(schema.views[name]) }
       parts.join("\n\n") + "\n"
+    end
+
+    # By name, but a partition that is itself partitioned before its own.
+    def dump_partitions(schema)
+      lines = []
+      done = []
+      names = schema.partitions.keys.sort
+      until names.empty?
+        ready = names.find { |n| !names.include?(schema.partitions[n].parent) } || names[0]
+        lines << dump_partition(schema.partitions[ready])
+        done << ready
+        names.delete(ready)
+      end
+      lines
+    end
+
+    def dump_partition(p)
+      line = "create_partition #{p.name.inspect}, partition_of: #{p.parent.inspect}, "
+      line += p.bound.casecmp?("DEFAULT") ? "default: true" : "for_values: #{p.bound.inspect}"
+      line += ", options: #{"PARTITION BY #{p.partition_by}".inspect}" unless p.partition_by.nil?
+      line
     end
 
     # Views by name, but each after the views it mentions, so that the

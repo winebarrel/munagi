@@ -56,3 +56,13 @@ create_view "active_user_names", sql_definition: <<-SQL
   SELECT name
      FROM active_users
 SQL
+
+create_table "events", primary_key: ["id", "created_at"], options: "PARTITION BY RANGE (created_at)", force: :cascade do |t|
+  t.bigserial "id", null: false
+  t.datetime "created_at", null: false
+  t.index ["created_at"], name: "idx_events_created_at"
+end
+
+create_partition "events_2024", partition_of: "events", for_values: "FROM ('2024-01-01 00:00:00') TO ('2025-01-01 00:00:00')"
+create_partition "events_default", partition_of: "events", default: true
+create_partition "events_2025", partition_of: "events", for_values: "FROM ('2025-01-01 00:00:00') TO ('2026-01-01 00:00:00')"

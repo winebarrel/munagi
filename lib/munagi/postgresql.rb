@@ -225,7 +225,9 @@ module Munagi
       defs = t.columns.map { |c| "  " + column_def(c) }
       defs << ("  PRIMARY KEY (" + t.primary_key.map { |c| quote(c) }.join(", ") + ")") unless t.primary_key.empty?
       t.constraints.each { |c| defs << ("  " + constraint_def(c)) if c.validate }
-      sqls = ["CREATE TABLE #{quote(t.name)} (\n" + defs.join(",\n") + "\n)"]
+      sql = "CREATE TABLE #{quote(t.name)} (\n" + defs.join(",\n") + "\n)"
+      sql += " PARTITION BY #{t.partition_by}" unless t.partition_by.nil?
+      sqls = [sql]
       t.constraints.each { |c| sqls.concat(add_constraint(t, c)) unless c.validate }
       sqls << "COMMENT ON TABLE #{quote(t.name)} IS #{literal(t.comment)}" unless t.comment.nil?
       t.columns.each do |c|
@@ -286,6 +288,13 @@ module Munagi
 
     def table_comment(t)
       ["COMMENT ON TABLE #{quote(t.name)} IS #{t.comment.nil? ? "NULL" : literal(t.comment)}"]
+    end
+
+    def create_partition(p)
+      s = "CREATE TABLE #{quote(p.name)} PARTITION OF #{quote(p.parent)} " +
+          (p.bound.casecmp?("DEFAULT") ? "DEFAULT" : "FOR VALUES #{p.bound}")
+      s += " PARTITION BY #{p.partition_by}" unless p.partition_by.nil?
+      [s]
     end
 
     def supports_materialized_view?
@@ -364,6 +373,10 @@ module Munagi
 
     # Schemafile output
 
+    def table_options(t)
+      t.partition_by.nil? ? [] : ["options: #{"PARTITION BY #{t.partition_by}".inspect}"]
+    end
+
     def index_options(i)
       i.access_method == "btree" ? [] : ["using: :#{i.access_method}"]
     end
@@ -405,13 +418,24 @@ module Munagi
 
     def load_tables(db, schema)
       db.query(<<~SQL).each do |r|
-        SELECT c.relname, obj_description(c.oid, 'pg_class') AS comment
+        SELECT c.relname, obj_description(c.oid, 'pg_class') AS comment, c.relispartition,
+               CASE WHEN c.relkind = 'p' THEN pg_get_partkeydef(c.oid) END AS partition_by,
+               pg_get_expr(c.relpartbound, c.oid) AS bound,
+               (SELECT p.relname FROM pg_inherits i JOIN pg_class p ON p.oid = i.inhparent
+                WHERE i.inhrelid = c.oid) AS parent
         FROM pg_class c
         WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind IN ('r', 'p')
         ORDER BY c.relname
       SQL
+        if r.str("relispartition") == "t"
+          p = Partition.new(r.str("relname"), r.str("parent"), r.str("bound").sub(/\AFOR VALUES /, ""))
+          p.partition_by = r["partition_by"]
+          schema.partitions[p.name] = p
+          next
+        end
         t = Table.new(r.str("relname"))
         t.comment = r["comment"]
+        t.partition_by = r["partition_by"]
         schema.tables[t.name] = t
       end
     end
@@ -560,7 +584,7 @@ module Munagi
     end
 
     def parse_index(name, table, defn)
-      m = defn.match(/\ACREATE (UNIQUE )?INDEX \S+ ON \S+ USING (\w+) \(/)
+      m = defn.match(/\ACREATE (UNIQUE )?INDEX \S+ ON (?:ONLY )?\S+ USING (\w+) \(/)
       return nil if m.nil?
 
       rest = defn[m[0].length..]
@@ -693,6 +717,8 @@ module Munagi
         WHERE con.contype = 'f' AND c.relnamespace = current_schema()::regnamespace
         ORDER BY c.relname, con.conname
       SQL
+        next unless schema.tables.key?(r.str("relname"))
+
         defn = r.str("def")
         m = defn.match(/\AFOREIGN KEY \((.+?)\) REFERENCES (.+?)\((.+?)\)(.*)\z/)
         if m.nil?
