@@ -69,6 +69,7 @@ Supported:
 - column options `limit`, `precision`, `scale`, `null`, `default` (including lambdas), `comment` and `index`
 - `t.references`, `t.timestamps`, `t.index` and `add_index` with `name`, `unique`, `where` and `order`
 - `add_foreign_key`, `execute` without a condition block, `require`
+- `create_view "name", sql_definition: <<-SQL ... SQL`, in the form the scenic gem writes, and `materialized: true` on PostgreSQL. The database stores the query in its own layout; spacing and case are ignored, but otherwise write it as `export` prints it. A changed view is dropped and created again, together with the views that use it. With `--drop-table`, views no longer in the Schemafile are dropped. Indexes on materialized views are not managed.
 - `renamed_from` on `create_table` and on columns, as in Ridgepole. The table or column is renamed when the database has the old name and not the new one. Indexes keep their names, so give them explicit names that do not depend on the table name.
 - `t.check_constraint` and `add_check_constraint` with `name` and `validate`. The database rewrites the expression when it stores it, so write it as `export` prints it, or the constraint is recreated on every apply. On MySQL `validate: false` is ignored.
 
@@ -87,7 +88,7 @@ MySQL (8.0 or later):
 
 Primary keys change only with `--allow-pk-change`. When the key columns stay the same, only the columns are changed; otherwise the key is dropped and added again, which fails while foreign keys refer to it.
 
-Not supported yet: views and partitions.
+Not supported yet: partitions.
 
 Differences from Ridgepole:
 

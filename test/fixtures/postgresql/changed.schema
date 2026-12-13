@@ -43,3 +43,16 @@ create_table "reservations", force: :cascade do |t|
   t.boolean "cancelled", default: false, null: false
   t.exclusion_constraint "during WITH &&", where: "NOT cancelled", using: :gist
 end
+
+create_view "active_users", sql_definition: <<-SQL
+  SELECT id,
+      name,
+      email
+     FROM users
+    WHERE active
+SQL
+
+create_view "active_user_names", sql_definition: <<-SQL
+  SELECT name
+     FROM active_users
+SQL

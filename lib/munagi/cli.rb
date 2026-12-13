@@ -174,6 +174,7 @@ module Munagi
         File.write(File.join(dir, file), body.join("\n\n") + "\n")
         lines << "require #{file.inspect}"
       end
+      dumper.view_order(schema).each { |name| lines << "" << dumper.dump_view(schema.views[name]) }
       puts "  write `#{out}`"
       File.write(out, lines.join("\n") + "\n")
     end

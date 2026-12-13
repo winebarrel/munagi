@@ -288,6 +288,14 @@ module Munagi
       ["COMMENT ON TABLE #{quote(t.name)} IS #{t.comment.nil? ? "NULL" : literal(t.comment)}"]
     end
 
+    def supports_materialized_view?
+      true
+    end
+
+    def create_view(v)
+      ["CREATE #{"MATERIALIZED " if v.materialized}VIEW #{quote(v.name)} AS\n#{v.definition}"]
+    end
+
     def supports_constraint?(_kind)
       true
     end
@@ -375,6 +383,7 @@ module Munagi
       load_foreign_keys(db, schema)
       load_check_constraints(db, schema)
       load_unique_and_exclusion_constraints(db, schema)
+      load_views(db, schema)
       schema
     end
 
@@ -659,6 +668,20 @@ module Munagi
           c.expression = m[2]
         end
         t.constraints << c
+      end
+    end
+
+    # Views that an extension created are the extension's.
+    def load_views(db, schema)
+      db.query(<<~SQL).each do |r|
+        SELECT c.relname, c.relkind, pg_get_viewdef(c.oid, true) AS def
+        FROM pg_class c
+        WHERE c.relkind IN ('v', 'm') AND c.relnamespace = current_schema()::regnamespace
+          AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e')
+        ORDER BY c.relname
+      SQL
+        name = r.str("relname")
+        schema.views[name] = View.new(name, Util.strip_sql(r.str("def")), r.str("relkind") == "m")
       end
     end
 

@@ -36,3 +36,7 @@ create_table "post_tags", primary_key: ["post_id", "tag_id"], force: :cascade do
 end
 
 add_foreign_key "post_tags", "posts"
+
+create_view "active_users", sql_definition: "select `users`.`id` AS `id`,`users`.`name` AS `name` from `users` where (0 <> `users`.`active`)"
+
+create_view "active_user_names", sql_definition: "select `active_users`.`name` AS `name` from `active_users`"
