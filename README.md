@@ -121,6 +121,8 @@ MUNAGI_TEST_MYSQL_URL=mysql2://root:pass@127.0.0.1:3306/munagi_test \
 make test
 ```
 
+CI runs the tests against every major version that is not past its end of life: PostgreSQL 15 to 19, and MySQL 8.4, 9.7 and 26.10.
+
 Each test case is a YAML file in `test/cases`: `cli` runs without a database, `postgresql` and `mysql` against the database of each URL. A case gives a Schemafile `to` (and optionally `from`) and the SQL `sql` that turns one into the other, which is checked both by `diff` of the two Schemafiles and against the database, or a list of commands in `steps` with their expected output. `test/run.rb` describes the keys. `./test/run.rb PATTERN...` runs only the cases whose path contains a pattern.
 
 `make coverage` runs the same tests with a binary built with `--coverage` and writes .gcov files for munagi's sources to `build/cov/gcov`, and the same counts in Codecov's JSON format to `build/cov/codecov.json`, which CI uploads. Spinel's `#line` directives map the counts to the Ruby lines; the counts are approximate, since one line of Ruby may become one C expression with several branches.

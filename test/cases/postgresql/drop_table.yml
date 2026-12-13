@@ -22,8 +22,8 @@ from: |
   create_partition "events_a", partition_of: "events", for_values: "IN ('a')"
   create_partition "events_b", partition_of: "events", for_values: "IN ('b')"
 
-  create_view "v_stay", sql_definition: "SELECT id FROM stay"
-  create_view "v_gone", sql_definition: "SELECT id FROM gone"
+  create_view "v_stay", sql_definition: "SELECT count(*) AS count FROM stay"
+  create_view "v_gone", sql_definition: "SELECT count(*) AS count FROM gone"
 to: |
   create_enum "kept", ["x"]
 
@@ -38,7 +38,7 @@ to: |
 
   create_partition "events_a", partition_of: "events", for_values: "IN ('a')"
 
-  create_view "v_stay", sql_definition: "SELECT id FROM stay"
+  create_view "v_stay", sql_definition: "SELECT count(*) AS count FROM stay"
 flags: [--drop-table]
 sql: |
   DROP VIEW "v_gone";

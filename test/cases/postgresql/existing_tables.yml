@@ -100,7 +100,7 @@ from_sql: |
   );
   COMMENT ON TABLE types IS 'it''s';
   CREATE INDEX idx_types_lower ON types (lower(words[1]), id DESC NULLS LAST);
-  CREATE VIEW v_types AS SELECT id FROM types;
+  CREATE VIEW v_types AS SELECT count(*) AS count FROM types;
 
   -- Quoted names and nested parentheses
   CREATE TABLE odd (
@@ -201,7 +201,7 @@ to: |
   add_foreign_key "types", "departments", column: "dept_no", primary_key: "dept_no", name: "types_dept_no_fkey", on_update: :cascade, on_delete: :nullify
 
   create_view "v_types", sql_definition: <<-SQL
-    SELECT id
+    SELECT count(*) AS count
        FROM types
   SQL
 sql: ""
@@ -241,7 +241,7 @@ steps:
         require "types.schema"
 
         create_view "v_types", sql_definition: <<-SQL
-          SELECT id
+          SELECT count(*) AS count
              FROM types
         SQL
   - run: apply -c $URL -f split/Schemafile --dry-run

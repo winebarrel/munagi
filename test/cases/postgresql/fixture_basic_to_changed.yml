@@ -51,9 +51,9 @@ from: |
 
   add_foreign_key "dept_emp", "departments", column: "dept_no", primary_key: "dept_no"
 
-  create_view "active_users", sql_definition: "SELECT id, name FROM users WHERE active"
+  create_view "active_users", sql_definition: "SELECT users.id, users.name FROM users JOIN posts ON posts.user_id = users.id WHERE users.active"
 
-  create_view "active_user_names", sql_definition: "SELECT name FROM active_users"
+  create_view "active_user_names", sql_definition: "SELECT count(*) AS count FROM active_users"
 
   create_table "events", primary_key: ["id", "created_at"], options: "PARTITION BY RANGE (created_at)", force: :cascade do |t|
     t.bigserial "id", null: false
@@ -111,15 +111,16 @@ to: |
   end
 
   create_view "active_users", sql_definition: <<-SQL
-    SELECT id,
-        name,
-        email
+    SELECT users.id,
+        users.name,
+        users.email
        FROM users
-      WHERE active
+         JOIN posts ON posts.user_id = users.id
+      WHERE users.active
   SQL
 
   create_view "active_user_names", sql_definition: <<-SQL
-    SELECT name
+    SELECT count(*) AS count
        FROM active_users
   SQL
 
@@ -170,13 +171,14 @@ sql: |
   DROP TYPE "unused_kind";
   ALTER TABLE "posts" ADD CONSTRAINT "fk_rails_5b5ddfd518" FOREIGN KEY ("user_id") REFERENCES "users" ("id");
   CREATE VIEW "active_users" AS
-  SELECT id,
-        name,
-        email
+  SELECT users.id,
+        users.name,
+        users.email
        FROM users
-      WHERE active;
+         JOIN posts ON posts.user_id = users.id
+      WHERE users.active;
   CREATE VIEW "active_user_names" AS
-  SELECT name
+  SELECT count(*) AS count
        FROM active_users;
 database_sql: |
   ALTER TABLE "departments" RENAME TO "divisions";
@@ -215,13 +217,14 @@ database_sql: |
   DROP TYPE "unused_kind";
   ALTER TABLE "posts" ADD CONSTRAINT "fk_rails_5b5ddfd518" FOREIGN KEY ("user_id") REFERENCES "users" ("id");
   CREATE VIEW "active_users" AS
-  SELECT id,
-        name,
-        email
+  SELECT users.id,
+        users.name,
+        users.email
        FROM users
-      WHERE active;
+         JOIN posts ON posts.user_id = users.id
+      WHERE users.active;
   CREATE VIEW "active_user_names" AS
-  SELECT name
+  SELECT count(*) AS count
        FROM active_users;
 steps:
   - run: diff -c $URL --drop-table from.schema to.schema

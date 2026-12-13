@@ -5,29 +5,39 @@ from: |
     t.boolean "active"
   end
 
-  create_view "active_users", sql_definition: "SELECT id, name FROM users WHERE active"
-  create_view "active_names", sql_definition: "SELECT name FROM active_users"
-  create_view "all_users", sql_definition: "SELECT id FROM users"
+  create_table "posts", force: :cascade do |t|
+    t.bigint "user_id"
+  end
+
+  create_view "active_users", sql_definition: "SELECT users.id, users.name FROM users JOIN posts ON posts.user_id = users.id WHERE users.active"
+  create_view "active_names", sql_definition: "SELECT active_users.name FROM active_users JOIN users ON users.id = active_users.id"
+  create_view "all_users", sql_definition: "SELECT count(*) AS count FROM users"
 to: |
   create_table "users", force: :cascade do |t|
     t.string "name"
     t.boolean "active"
   end
 
+  create_table "posts", force: :cascade do |t|
+    t.bigint "user_id"
+  end
+
   create_view "active_users", sql_definition: <<-SQL
-    SELECT id,
-        name,
-        active
+    SELECT users.id,
+        users.name,
+        users.active
        FROM users
-      WHERE active
+         JOIN posts ON posts.user_id = users.id
+      WHERE users.active
   SQL
 
   create_view "active_names", sql_definition: <<-SQL
-    SELECT name
-       FROM active_users;
+    SELECT active_users.name
+       FROM active_users
+         JOIN users ON users.id = active_users.id;
   SQL
 
-  create_view "all_users", sql_definition: "SELECT id FROM users"
+  create_view "all_users", sql_definition: "SELECT count(*) AS count FROM users"
 
   create_view "user_counts", materialized: true, sql_definition: <<-SQL
     SELECT count(*) AS count
@@ -37,14 +47,16 @@ sql: |
   DROP VIEW "active_names";
   DROP VIEW "active_users";
   CREATE VIEW "active_users" AS
-  SELECT id,
-        name,
-        active
+  SELECT users.id,
+        users.name,
+        users.active
        FROM users
-      WHERE active;
+         JOIN posts ON posts.user_id = users.id
+      WHERE users.active;
   CREATE VIEW "active_names" AS
-  SELECT name
-       FROM active_users;
+  SELECT active_users.name
+       FROM active_users
+         JOIN users ON users.id = active_users.id;
   CREATE MATERIALIZED VIEW "user_counts" AS
   SELECT count(*) AS count
        FROM users;
