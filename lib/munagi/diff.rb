@@ -65,6 +65,19 @@ module Munagi
       opt = @d.table_options_differ(cur, t)
       Munagi.warn("table option `#{opt}` of `#{t.name}` differs, but munagi does not change table options") unless opt.nil?
 
+      added = []
+      cur.constraints.each do |c|
+        other = t.constraint(c.name)
+        sqls = other.nil? ? nil : @d.change_constraint(t, c, other)
+        if sqls.nil?
+          @sqls.concat(@d.drop_constraint(t, c))
+          added << other unless other.nil?
+        else
+          @sqls.concat(sqls)
+        end
+      end
+      t.constraints.each { |c| added << c if cur.constraint(c.name).nil? }
+
       cur.indexes.each do |i|
         other = t.index(i.name)
         next if other.nil? && @d.implicit_index?(i, @to)
@@ -93,6 +106,8 @@ module Munagi
         other = cur.index(i.name)
         @sqls.concat(@d.create_index(i)) if other.nil? || !other.same?(i)
       end
+
+      added.each { |c| @sqls.concat(@d.add_constraint(t, c)) }
 
       @sqls.concat(@d.table_comment(t)) if cur.comment != t.comment
     end

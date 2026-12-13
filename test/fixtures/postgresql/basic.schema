@@ -11,6 +11,8 @@ create_table "users", force: :cascade, comment: "ユーザー" do |t|
   t.timestamps
   t.index ["name"], name: "idx_name", unique: true
   t.index "lower((name)::text)", name: "idx_lower_name"
+  t.check_constraint "age >= 0", name: "age_check"
+  t.check_constraint "age <= 200"
 end
 
 create_table "posts", force: :cascade do |t|

@@ -170,6 +170,29 @@ module Munagi
       [s]
     end
 
+    # Constraints. The definition goes in CREATE TABLE and ADD CONSTRAINT.
+    def constraint_def(c)
+      "CONSTRAINT #{quote(c.name)} CHECK (#{c.expression})"
+    end
+
+    def add_constraint(t, c)
+      ["ALTER TABLE #{quote(t.name)} ADD #{constraint_def(c)}"]
+    end
+
+    def drop_constraint(t, c)
+      ["ALTER TABLE #{quote(t.name)} DROP CONSTRAINT #{quote(c.name)}"]
+    end
+
+    # Statements that make the current constraint match the desired one
+    # without recreating it, or nil when it has to be recreated.
+    def change_constraint(_t, current, desired)
+      same_expression?(current.expression, desired.expression) ? [] : nil
+    end
+
+    def same_expression?(a, b)
+      Util.squish_parens(a).downcase == Util.squish_parens(b).downcase
+    end
+
     # An index the database keeps for its own reasons, which the Schemafile
     # need not declare.
     def implicit_index?(_index, _schema)

@@ -9,6 +9,7 @@ create_table "users", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", comme
   t.string "email"
   t.timestamps
   t.index ["name", "email"], name: "idx_name", unique: true, length: { name: 50 }
+  t.check_constraint "age >= 18", name: "age_check"
 end
 
 create_table "posts", force: :cascade do |t|

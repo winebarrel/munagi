@@ -16,6 +16,8 @@ create_table "users", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", comme
   t.index ["name"], name: "idx_name", unique: true
   t.index ["note"], name: "idx_note", length: 20
   t.index ["bio"], name: "idx_bio_ft", type: :fulltext
+  t.check_constraint "age >= 0", name: "age_check"
+  t.check_constraint "age <= 200"
 end
 
 create_table "posts", force: :cascade do |t|

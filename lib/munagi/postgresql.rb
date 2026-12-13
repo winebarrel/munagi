@@ -205,7 +205,9 @@ module Munagi
     def create_table(t)
       defs = t.columns.map { |c| "  " + column_def(c) }
       defs << ("  PRIMARY KEY (" + t.primary_key.map { |c| quote(c) }.join(", ") + ")") unless t.primary_key.empty?
+      t.constraints.each { |c| defs << ("  " + constraint_def(c)) if c.validate }
       sqls = ["CREATE TABLE #{quote(t.name)} (\n" + defs.join(",\n") + "\n)"]
+      t.constraints.each { |c| sqls.concat(add_constraint(t, c)) unless c.validate }
       sqls << "COMMENT ON TABLE #{quote(t.name)} IS #{literal(t.comment)}" unless t.comment.nil?
       t.columns.each do |c|
         sqls << comment_column(t.name, c.name, c.comment) unless c.comment.nil?
@@ -262,6 +264,21 @@ module Munagi
       ["COMMENT ON TABLE #{quote(t.name)} IS #{t.comment.nil? ? "NULL" : literal(t.comment)}"]
     end
 
+    def add_constraint(t, c)
+      s = "ALTER TABLE #{quote(t.name)} ADD #{constraint_def(c)}"
+      s += " NOT VALID" unless c.validate
+      [s]
+    end
+
+    # NOT VALID to valid is VALIDATE CONSTRAINT. The other way round is left
+    # alone: an existing constraint that has been checked stays checked.
+    def change_constraint(t, current, desired)
+      return nil unless same_expression?(current.expression, desired.expression)
+      return [] if current.validate || !desired.validate
+
+      ["ALTER TABLE #{quote(t.name)} VALIDATE CONSTRAINT #{quote(desired.name)}"]
+    end
+
     def drop_foreign_key(fk)
       ["ALTER TABLE #{quote(fk.from_table)} DROP CONSTRAINT #{quote(fk.name)}"]
     end
@@ -284,6 +301,7 @@ module Munagi
       load_primary_keys(db, schema)
       load_indexes(db, schema)
       load_foreign_keys(db, schema)
+      load_check_constraints(db, schema)
       schema
     end
 
@@ -478,6 +496,29 @@ module Munagi
         idx.expression = list
       end
       idx
+    end
+
+    def load_check_constraints(db, schema)
+      db.query(<<~SQL).each do |r|
+        SELECT c.relname, con.conname, pg_get_constraintdef(con.oid, true) AS def, con.convalidated
+        FROM pg_constraint con
+        JOIN pg_class c ON c.oid = con.conrelid
+        WHERE con.contype = 'c' AND con.conislocal AND c.relnamespace = current_schema()::regnamespace
+        ORDER BY c.relname, con.conname
+      SQL
+        t = schema.tables[r.str("relname")]
+        next if t.nil?
+
+        m = r.str("def").match(/\ACHECK \((.+)\)( NOT VALID)?\z/m)
+        if m.nil?
+          Munagi.warn("cannot parse check constraint `#{r.str("conname")}` of `#{t.name}`: #{r.str("def")}")
+          next
+        end
+        c = Constraint.new("check", r.str("conname"), t.name)
+        c.expression = m[1]
+        c.validate = r.str("convalidated") == "t"
+        t.constraints << c
+      end
     end
 
     def load_foreign_keys(db, schema)

@@ -10,6 +10,7 @@ create_table "users", force: :cascade, comment: "利用者" do |t|
   t.timestamps
   t.string "email"
   t.index ["name", "email"], name: "idx_name", unique: true
+  t.check_constraint "age >= 18", name: "age_check"
 end
 
 create_table "posts", force: :cascade do |t|
@@ -28,3 +29,5 @@ create_table "dept_emp", primary_key: ["emp_no", "dept_no"], force: :cascade do 
   t.string "dept_no", limit: 4, null: false
   t.integer "emp_no", null: false
 end
+
+add_check_constraint "posts", "char_length(title::text) > 0", name: "title_check", validate: false
