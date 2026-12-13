@@ -1,40 +1,30 @@
-desc: "A database.yml chooses its environment with -E (default: development) and expands ENV"
+desc: "A database.yml chooses its environment with -E (default: development) and expands ENV. The client library that fails to connect tells the database chosen"
 files:
-  a.schema: ""
-  b.schema: |
-    create_table "t", force: :cascade do |t|
-    end
+  Schemafile: ""
   database.yml: |
     development:
       adapter: postgresql
       host: <%= ENV["DB_HOST"] %>
+      port: 1
     test:
       adapter: <%= ENV.fetch("TEST_ADAPTER", "mysql2") %>
+      host: 127.0.0.1
+      port: 1
       database: <%= ENV.fetch('DB', "x") %>
 steps:
-  - run: diff -c database.yml a.schema b.schema
+  - run: apply --dry-run -c database.yml
+    env:
+      DB_HOST: 127.0.0.1
     status: 1
-    stdout: |
-      CREATE TABLE "t" (
-        "id" bigserial NOT NULL,
-        PRIMARY KEY ("id")
-      );
-    stderr: ""
-  - run: diff -c database.yml -E test a.schema b.schema
+    stdout: ""
+    stderr_match: '\A\[ERROR\] connection to server at "127\.0\.0\.1", port 1 failed'
+  - run: apply --dry-run -c database.yml -E test
     status: 1
-    stdout: |
-      CREATE TABLE `t` (
-        `id` bigint NOT NULL AUTO_INCREMENT,
-        PRIMARY KEY (`id`)
-      );
-    stderr: ""
-  - run: diff -c database.yml -E test a.schema b.schema
-    env: 
+    stdout: ""
+    stderr_match: "\\A\\[ERROR\\] Can't connect to MySQL server on '127\\.0\\.0\\.1:1'"
+  - run: apply --dry-run -c database.yml -E test
+    env:
       TEST_ADAPTER: postgresql
     status: 1
-    stdout: |
-      CREATE TABLE "t" (
-        "id" bigserial NOT NULL,
-        PRIMARY KEY ("id")
-      );
-    stderr: ""
+    stdout: ""
+    stderr_match: '\A\[ERROR\] connection to server at "127\.0\.0\.1", port 1 failed'

@@ -17,14 +17,11 @@
 #   files      files to write into the case's directory: { name: content }
 #   from       a Schemafile applied before `to`
 #   from_sql   SQL run before `to`, in place of `from`
-#   to         a Schemafile. Without a database, `munagi diff -c URL from to`
-#              must print `sql` and warn `warn`. With one, the dry-run of
-#              applying `to` must print the same (or `database_sql`), the
-#              apply must succeed, the next dry-run must find no change, and
-#              the export must apply with no change.
+#   to         a Schemafile. The dry-run of applying `to` must print `sql`
+#              and warn `warn`, the apply must succeed, the next dry-run
+#              must find no change, and the export must apply with no change.
 #   flags      options for the commands above, such as [--drop-table]
 #   sql, warn  the expected SQL and warnings; leave out sql to not check it
-#   database_sql, database_warn  what the database gives, when it differs
 #   exported   true: `munagi export` must print `to` exactly
 #   steps      commands run after the above, each one of
 #                run: <munagi arguments>  with status (default 0), stdout,
@@ -44,8 +41,7 @@ require "fileutils"
 
 ROOT = File.expand_path("..", __dir__)
 MUNAGI = File.expand_path(ENV.fetch("MUNAGI", "munagi"), ROOT)
-NO_SERVER = { "postgresql" => "postgres://127.0.0.1:1/none", "mysql" => "mysql2://127.0.0.1:1/none" }.freeze
-KEYS = %w[desc files from from_sql to flags sql warn database_sql database_warn exported steps].freeze
+KEYS = %w[desc files from from_sql to flags sql warn exported steps].freeze
 STEP_KEYS = %w[run sql file status stdout stderr stdout_match stderr_match env].freeze
 EXECUTE_HEADER = "-- execute statements (run on every apply)".freeze
 VERSION = File.read(File.join(ROOT, "lib/munagi/version.rb"))[/VERSION = "(.+)"/, 1]
@@ -105,14 +101,6 @@ class Runner
       @adapter = adapter
       @url = url
       write_files(c)
-      if !adapter.nil? && c.key?("to") && !c.key?("from_sql")
-        from = c.key?("from") ? "from.schema" : "empty.schema"
-        diff_args = ["diff", "-c", NO_SERVER[adapter], *flags(c), from, "to.schema"]
-        out, err, st = munagi(diff_args)
-        check("#{name}: SQL from the Schemafiles", out, c["sql"]) if c.key?("sql")
-        check("#{name}: warnings from the Schemafiles", err, c["warn"] || "")
-        check("#{name}: diff exit status", st, out.empty? ? 0 : 1)
-      end
       next if !adapter.nil? && url.nil?
 
       reset_db unless adapter.nil?
@@ -126,7 +114,6 @@ class Runner
   end
 
   def write_files(c)
-    File.write(File.join(@dir, "empty.schema"), "")
     File.write(File.join(@dir, "from.schema"), c["from"]) if c.key?("from")
     File.write(File.join(@dir, "to.schema"), c["to"]) if c.key?("to")
     (c["files"] || {}).each do |f, content|
@@ -144,12 +131,12 @@ class Runner
       check("#{name}: apply from", st.zero? ? "ok" : out + err, "ok")
     end
 
-    sql = c["database_sql"] || c["sql"]
     out, err, = munagi(["apply", "-c", @url, "-f", "to.schema", *flags(c), "--dry-run"])
-    if c.key?("sql") || c.key?("database_sql")
-      check("#{name}: SQL from the database", out, "Apply `to.schema` (dry-run)\n#{sql.empty? ? "No change\n" : sql}")
+    if c.key?("sql")
+      sql = c["sql"]
+      check("#{name}: SQL", out, "Apply `to.schema` (dry-run)\n#{sql.empty? ? "No change\n" : sql}")
     end
-    check("#{name}: warnings from the database", err, c["database_warn"] || c["warn"] || "")
+    check("#{name}: warnings", err, c["warn"] || "")
 
     out, err, st = munagi(["apply", "-c", @url, "-f", "to.schema", *flags(c)])
     check("#{name}: apply", st.zero? ? "ok" : out + err, "ok")

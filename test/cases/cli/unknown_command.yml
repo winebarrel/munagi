@@ -10,5 +10,4 @@ steps:
       Commands:
         apply    Apply the Schemafile to the database
         export   Export the database schema as a Schemafile
-        diff     Show the SQL that turns SRC1 into SRC2 (munagi diff SRC1 SRC2)
         version  Show the version

@@ -10,7 +10,6 @@ module Munagi
       Commands:
         apply    Apply the Schemafile to the database
         export   Export the database schema as a Schemafile
-        diff     Show the SQL that turns SRC1 into SRC2 (munagi diff SRC1 SRC2)
         version  Show the version
     TEXT
 
@@ -44,9 +43,6 @@ module Munagi
       when "export"
         parse_options
         export
-      when "diff"
-        parse_options
-        diff
       when "version", "-v", "--version"
         puts "munagi #{VERSION}"
         0
@@ -212,33 +208,6 @@ module Munagi
       dumper.view_order(schema).each { |name| lines << "" << dumper.dump_view(schema.views[name]) }
       puts "  write `#{out}`"
       File.write(out, lines.join("\n") + "\n")
-    end
-
-    def diff
-      raise Error, "diff needs two sources: munagi diff SRC1 SRC2" if @argv.length != 2
-
-      specs = @argv.map { |src| dsl_source?(src) ? nil : Config.load(src, @env) }
-      db_spec = specs.compact.first
-      dialect = if !db_spec.nil?
-                  db_spec.dialect
-                elsif !@config.nil?
-                  spec.dialect
-                else
-                  raise Error, "two Schemafiles need -c or MUNAGI_CONFIG to tell the database type"
-                end
-
-      from = specs[0].nil? ? load_dsl(dialect, @argv[0]) : nil
-      to = specs[1].nil? ? load_dsl(dialect, @argv[1]) : nil
-      from = load_db(specs[0], to) if from.nil?
-      to = load_db(specs[1], from) if to.nil?
-      dialect.allow_pk_change = @allow_pk_change
-      sqls = Diff.statements(dialect, from, to, @drop_table)
-      sqls.each { |sql| puts "#{sql};" }
-      sqls.empty? ? 0 : 1
-    end
-
-    def dsl_source?(src)
-      File.exist?(src) && !src.match?(/\.ya?ml\z/)
     end
   end
 end

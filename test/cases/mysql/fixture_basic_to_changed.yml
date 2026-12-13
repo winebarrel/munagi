@@ -1,4 +1,4 @@
-desc: "Every kind of change at once; diff exits 1 on a difference and 0 without"
+desc: "Every kind of change at once"
 from: |
   create_table "users", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", comment: "ユーザー", force: :cascade do |t|
     t.string "name", limit: 100, null: false
@@ -86,41 +86,6 @@ sql: |
   ALTER TABLE `posts` RENAME COLUMN `title` TO `headline`;
   DROP VIEW `active_user_names`;
   DROP VIEW `active_users`;
-  ALTER TABLE `posts` DROP FOREIGN KEY `fk_rails_5b5ddfd518`;
-  ALTER TABLE `post_tags` DROP FOREIGN KEY `fk_rails_fdf74b486b`;
-  DROP INDEX `index_posts_on_user_id` ON `posts`;
-  DROP INDEX `idx_title` ON `posts`;
-  ALTER TABLE `users` DROP CHECK `age_check`;
-  ALTER TABLE `users` DROP CHECK `chk_rails_1ef9e4bae6`;
-  DROP INDEX `idx_name` ON `users`;
-  DROP INDEX `idx_note` ON `users`;
-  DROP INDEX `idx_bio_ft` ON `users`;
-  ALTER TABLE `users` MODIFY COLUMN `name` varchar(200) NOT NULL COMMENT '名前';
-  ALTER TABLE `users` MODIFY COLUMN `age` bigint unsigned NOT NULL DEFAULT 20;
-  ALTER TABLE `users` MODIFY COLUMN `score` decimal(12,3) NULL;
-  ALTER TABLE `users` MODIFY COLUMN `active` tinyint(1) NOT NULL DEFAULT FALSE;
-  ALTER TABLE `users` MODIFY COLUMN `bio` longtext NULL;
-  ALTER TABLE `users` ADD COLUMN `email` varchar(255) NULL;
-  ALTER TABLE `users` DROP COLUMN `level`;
-  ALTER TABLE `users` DROP COLUMN `note`;
-  ALTER TABLE `users` DROP COLUMN `token`;
-  ALTER TABLE `users` DROP COLUMN `ratio`;
-  ALTER TABLE `users` DROP COLUMN `joined_at`;
-  ALTER TABLE `users` DROP COLUMN `status`;
-  CREATE UNIQUE INDEX `idx_name` ON `users` (`name`(50), `email`);
-  ALTER TABLE `users` ADD CONSTRAINT `age_check` CHECK (age >= 18);
-  ALTER TABLE `users` COMMENT = '利用者';
-  DROP TABLE `post_tags`;
-  DROP TABLE `tags`;
-  ALTER TABLE `posts` ADD CONSTRAINT `fk_rails_5b5ddfd518` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`);
-  CREATE VIEW `active_users` AS
-  select `users`.`id` AS `id`,`users`.`name` AS `name`,`users`.`email` AS `email` from `users` where (0 <> `users`.`active`);
-  CREATE VIEW `active_user_names` AS
-  select `active_users`.`name` AS `name` from `active_users`;
-database_sql: |
-  ALTER TABLE `posts` RENAME COLUMN `title` TO `headline`;
-  DROP VIEW `active_user_names`;
-  DROP VIEW `active_users`;
   ALTER TABLE `post_tags` DROP FOREIGN KEY `fk_rails_fdf74b486b`;
   ALTER TABLE `posts` DROP FOREIGN KEY `fk_rails_5b5ddfd518`;
   DROP INDEX `idx_title` ON `posts`;
@@ -152,9 +117,3 @@ database_sql: |
   select `users`.`id` AS `id`,`users`.`name` AS `name`,`users`.`email` AS `email` from `users` where (0 <> `users`.`active`);
   CREATE VIEW `active_user_names` AS
   select `active_users`.`name` AS `name` from `active_users`;
-steps:
-  - run: diff -c $URL --drop-table from.schema to.schema
-    status: 1
-  - run: diff -c $URL from.schema from.schema
-    status: 0
-    stdout: ""

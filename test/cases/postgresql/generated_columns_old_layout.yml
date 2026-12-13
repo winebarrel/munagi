@@ -9,4 +9,4 @@ to: |
     t.string "kind"
     t.virtual "classification", type: :string, as: "\nCASE\n    WHEN ((kind)::text = ANY ((ARRAY['Loan'::character varying, 'Card'::character varying])::text[])) THEN 'liability'::text\n    ELSE 'asset'::text\nEND", stored: true
   end
-database_sql: ""
+sql: ""

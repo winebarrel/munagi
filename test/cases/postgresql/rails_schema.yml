@@ -14,16 +14,6 @@ to: |
   end
 flags: [--drop-table]
 sql: |
-  CREATE EXTENSION IF NOT EXISTS "plpgsql";
-  CREATE TABLE "articles" (
-    "id" bigserial NOT NULL,
-    "title" character varying,
-    "body" text,
-    "created_at" timestamp(6) without time zone NOT NULL,
-    "updated_at" timestamp(6) without time zone NOT NULL,
-    PRIMARY KEY ("id")
-  );
-database_sql: |
   CREATE TABLE "articles" (
     "id" bigserial NOT NULL,
     "title" character varying,

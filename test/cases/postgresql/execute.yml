@@ -54,7 +54,3 @@ steps:
       INSERT INTO logs (msg) VALUES ('applied');
       DELETE FROM logs WHERE id > 1;
     stderr: ""
-  - run: diff $URL Schemafile
-    status: 0
-    stdout: ""
-    stderr: ""

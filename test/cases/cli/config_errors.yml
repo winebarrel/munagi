@@ -1,6 +1,6 @@
 desc: "A config that is not a hash, an unknown adapter, other ERB, broken YAML, a missing environment or a missing file is an error"
 files:
-  a.schema: ""
+  Schemafile: ""
   erb.yml: |
     adapter: <%= 1 + 1 %>
   list.yml: |
@@ -14,45 +14,44 @@ files:
       adapter: postgresql
     staging:
       adapter: postgresql
+      host: 127.0.0.1
+      port: 1
 steps:
-  - run: "diff -c 'just text' a.schema a.schema"
+  - run: "apply --dry-run -c 'just text'"
     status: 1
     stdout: ""
     stderr: |
       [ERROR] just text: file not found
-  - run: diff -c list.yml a.schema a.schema
+  - run: apply --dry-run -c list.yml
     status: 1
     stdout: ""
     stderr: |
       [ERROR] invalid config: list.yml
-  - run: "diff -c 'adapter: sqlite3' a.schema a.schema"
+  - run: "apply --dry-run -c 'adapter: sqlite3'"
     status: 1
     stdout: ""
     stderr: |
       [ERROR] unsupported adapter: sqlite3
-  - run: diff -c erb.yml a.schema a.schema
+  - run: apply --dry-run -c erb.yml
     status: 1
     stdout: ""
     stderr: |
       [ERROR] ERB other than ENV[...] and ENV.fetch(...) is not supported in the config
-  - run: diff -c broken.yml a.schema a.schema
+  - run: apply --dry-run -c broken.yml
     status: 1
     stderr: |
       [ERROR] broken.yml: invalid YAML: did not find expected node content while parsing a flow node at line 4 column 1
-  - run: "diff -c 'host: [' a.schema a.schema"
+  - run: "apply --dry-run -c 'host: ['"
     status: 1
     stderr_match: '\A\[ERROR\] the config: invalid YAML: '
-  - run: diff -c production.yml a.schema a.schema
+  - run: apply --dry-run -c production.yml
     status: 1
     stderr: |
       [ERROR] production.yml: environment `development` is not defined (defined: production, staging); give it with -E
-  - run: diff -c production.yml -E staging a.schema a.schema
-    status: 0
-  - run: diff -c database.yml a.schema a.schema
+  - run: apply --dry-run -c production.yml -E staging
+    status: 1
+    stderr_match: '\A\[ERROR\] connection to server at "127\.0\.0\.1", port 1 failed'
+  - run: apply --dry-run -c database.yml
     status: 1
     stderr: |
       [ERROR] database.yml: file not found
-  - run: diff -c postgres://127.0.0.1:1/none a.schema nothere.schema
-    status: 1
-    stderr: |
-      [ERROR] nothere.schema: file not found

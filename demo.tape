@@ -82,11 +82,11 @@ Type@3ms "EOF" Enter
 Type "diff -u --color Schemafile.bak Schemafile" Enter
 Sleep 4s
 
-# Diff
+# Dry run
 Enter
-Type "# Compare the database with the Schemafile" Enter
+Type "# Preview the SQL for the changes" Enter
 Sleep 1s
-Type "munagi diff database.yml Schemafile" Enter
+Type "munagi apply --dry-run" Enter
 Sleep 4s
 
 # Apply

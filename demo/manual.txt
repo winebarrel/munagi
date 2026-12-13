@@ -12,8 +12,6 @@ Try the following:
   munagi apply                             # apply Schemafile
   munagi apply --dry-run                   # ...nothing is left
   munagi export                            # export the schema
-  munagi diff database.yml Schemafile      # database vs file
-  munagi diff current.schema Schemafile    # file vs file
   psql                                     # poke around the DB
 
 Tables missing from the Schemafile (here: sessions) are kept
