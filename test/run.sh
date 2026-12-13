@@ -78,6 +78,13 @@ run_tests() {
   set -e
 
   reset_db
+  "$M" apply -c "$URL" -f test/fixtures/rename_before.schema >/dev/null
+  check "renames warn when both names exist" \
+    "$("$M" apply -c "$URL" -f test/fixtures/rename_after.schema 2>&1 >/dev/null | grep -c "the rename is skipped")" "2"
+  check "renamed tables and columns are kept" \
+    "$(last_line "$M" apply -c "$URL" -f test/fixtures/rename_after.schema --dry-run 2>/dev/null)" "No change"
+
+  reset_db
   load_sql "$dir/tables.sql"
   "$M" export -c "$URL" -o "$TMP/tables" >/dev/null
   check "existing tables round-trip" "$(last_line "$M" apply -c "$URL" -f "$TMP/tables" --dry-run)" "No change"
