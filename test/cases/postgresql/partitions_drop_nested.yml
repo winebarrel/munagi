@@ -1,0 +1,15 @@
+desc: "With --drop-table a partitioned partition is dropped with its partitions"
+from: |
+  create_table "events", id: false, options: "PARTITION BY RANGE (d)", force: :cascade do |t|
+    t.date "d"
+  end
+
+  create_partition "events_2025", partition_of: "events", for_values: "FROM ('2025-01-01') TO ('2026-01-01')", options: "PARTITION BY RANGE (d)"
+  create_partition "events_2025_01", partition_of: "events_2025", for_values: "FROM ('2025-01-01') TO ('2025-02-01')"
+to: |
+  create_table "events", id: false, options: "PARTITION BY RANGE (d)", force: :cascade do |t|
+    t.date "d"
+  end
+flags: [--drop-table]
+sql: |
+  DROP TABLE "events_2025";
