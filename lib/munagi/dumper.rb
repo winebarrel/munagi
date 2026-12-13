@@ -1,0 +1,120 @@
+module Munagi
+  # Write a Schema as a Schemafile, in the style of Rails' schema.rb.
+  module Dumper
+    def self.dump(schema)
+      parts = []
+      parts << schema.extensions.map { |e| "enable_extension #{e.inspect}" }.join("\n") unless schema.extensions.empty?
+      schema.table_names.each { |name| parts << dump_table(schema.tables[name]) }
+      fks = foreign_keys(schema)
+      parts << fks.map { |fk| dump_foreign_key(fk) }.join("\n") unless fks.empty?
+      parts.join("\n\n") + "\n"
+    end
+
+    def self.foreign_keys(schema)
+      schema.foreign_keys.sort_by { |fk| [fk.from_table, fk.to_table, fk.columns.join(","), fk.name] }
+    end
+
+    def self.foreign_keys_of(schema, table)
+      foreign_keys(schema).select { |fk| fk.from_table == table }
+    end
+
+    def self.dump_table(t)
+      head = ["create_table #{t.name.inspect}"]
+      pk_col = nil
+      if t.primary_key.empty?
+        head << "id: false"
+      elsif t.primary_key.length > 1
+        head << "primary_key: [" + t.primary_key.map { |c| c.inspect }.join(", ") + "]"
+      else
+        pk_col = t.column(t.primary_key[0])
+        head.concat(primary_key_options(pk_col)) unless pk_col.nil?
+      end
+      head << "comment: #{t.comment.inspect}" unless t.comment.nil?
+      head << "force: :cascade"
+
+      lines = [head.join(", ") + " do |t|"]
+      t.columns.each do |c|
+        next if !pk_col.nil? && c.name == pk_col.name
+
+        lines << "  " + dump_column(c)
+      end
+      t.indexes.sort_by { |i| i.name }.each { |i| lines << "  " + dump_index(i) }
+      lines << "end"
+      lines.join("\n")
+    end
+
+    def self.primary_key_options(c)
+      opts = []
+      opts << "primary_key: #{c.name.inspect}" if c.name != "id"
+      dt = Types.from_sql(c.sql_type)
+      d = c.default
+
+      if c.serial?
+        opts << "id: :serial" if dt.type == "integer" && dt.opts.empty?
+        return opts
+      end
+
+      opts << if dt.type == "column"
+                "id: { type: #{c.sql_type.inspect} }"
+              elsif dt.opts.empty?
+                "id: :#{dt.type}"
+              else
+                "id: { type: :#{dt.type}, #{dt.opts.join(', ')} }"
+              end
+      if d.nil?
+        opts << "default: nil" if dt.type == "integer" || dt.type == "bigint"
+      elsif !(dt.type == "uuid" && d.kind == "expr" && d.text == "gen_random_uuid()")
+        opts << "default: #{d.to_ruby}"
+      end
+      opts
+    end
+
+    def self.dump_column(c)
+      dt = Types.from_sql(c.sql_type)
+      type = dt.type
+      opts = dt.opts.dup
+      if c.serial?
+        type = case type
+               when "integer" then "serial"
+               when "bigint" then "bigserial"
+               else type
+               end
+      end
+      d = c.default
+      opts << "default: #{d.to_ruby}" if !d.nil? && !d.serial?
+      opts << "null: false" unless c.null
+      opts << "comment: #{c.comment.inspect}" unless c.comment.nil?
+      opts << "array: true" if c.array
+
+      line = type == "column" ? "t.column #{c.name.inspect}, #{(dt.raw || c.sql_type).inspect}" : "t.#{type} #{c.name.inspect}"
+      opts.empty? ? line : "#{line}, #{opts.join(', ')}"
+    end
+
+    def self.dump_index(i)
+      cols = i.expression.nil? ? "[" + i.columns.map { |c| c.inspect }.join(", ") + "]" : i.expression.inspect
+      opts = ["name: #{i.name.inspect}"]
+      opts << "unique: true" if i.unique
+      unless i.orders.empty?
+        opts << "order: { " + i.orders.keys.map { |k| "#{k.match?(/\A[a-z_]\w*\z/) ? k : k.inspect}: :#{i.orders[k]}" }.join(", ") + " }"
+      end
+      opts << "where: #{i.where.inspect}" unless i.where.nil?
+      opts << "using: :#{i.access_method}" if i.access_method != "btree"
+      "t.index #{cols}, #{opts.join(', ')}"
+    end
+
+    def self.dump_foreign_key(fk)
+      line = "add_foreign_key #{fk.from_table.inspect}, #{fk.to_table.inspect}"
+      opts = []
+      if fk.columns != ["#{Util.singularize(fk.to_table)}_id"]
+        opts << (fk.columns.length == 1 ? "column: #{fk.columns[0].inspect}" : "column: [" + fk.columns.map { |c| c.inspect }.join(", ") + "]")
+      end
+      if fk.primary_key != ["id"]
+        opts << (fk.primary_key.length == 1 ? "primary_key: #{fk.primary_key[0].inspect}" : "primary_key: [" + fk.primary_key.map { |c| c.inspect }.join(", ") + "]")
+      end
+      opts << "name: #{fk.name.inspect}" unless fk.name == Util.default_fk_name(fk.from_table, fk.columns.join("_"))
+      opts << "on_update: :#{fk.on_update}" unless fk.on_update.nil?
+      opts << "on_delete: :#{fk.on_delete}" unless fk.on_delete.nil?
+      opts.empty? ? line : "#{line}, #{opts.join(', ')}"
+    end
+  end
+end

@@ -1,0 +1,528 @@
+module Munagi
+  # Keyword options of one DSL call, keyed by name.
+  class Opts
+    def initialize(where, node)
+      @where = where
+      @nodes = {}
+      return if node.nil?
+
+      i = 0
+      while i < node.children.length
+        k = node.children[i]
+        raise Error, "#{@where}: option keys must be symbols or strings" unless k.literal?
+
+        @nodes[k.text] = node.children[i + 1]
+        i += 2
+      end
+    end
+
+    def has?(key)
+      @nodes.key?(key)
+    end
+
+    def keys
+      @nodes.keys
+    end
+
+    def node(key)
+      @nodes[key]
+    end
+
+    def str(key)
+      n = @nodes[key]
+      return nil if n.nil? || (n.kind == "kw" && n.text == "nil")
+      raise Error, "#{@where}: `#{key}` must be a string or symbol" unless n.literal?
+
+      n.text
+    end
+
+    def int(key)
+      n = @nodes[key]
+      return nil if n.nil? || (n.kind == "kw" && n.text == "nil")
+      raise Error, "#{@where}: `#{key}` must be an integer" unless n.kind == "int"
+
+      n.text.to_i
+    end
+
+    def bool(key, default)
+      n = @nodes[key]
+      return default if n.nil?
+      raise Error, "#{@where}: `#{key}` must be true or false" unless n.kind == "kw" && n.text != "nil"
+
+      n.text == "true"
+    end
+
+    def truthy?(key)
+      n = @nodes[key]
+      return false if n.nil?
+      return n.text == "true" if n.kind == "kw"
+
+      true
+    end
+
+    def strs(key)
+      n = @nodes[key]
+      return [] if n.nil?
+      return [n.text] if n.literal?
+      raise Error, "#{@where}: `#{key}` must be a string or an array of strings" unless n.kind == "array"
+
+      n.children.map do |c|
+        raise Error, "#{@where}: `#{key}` must be an array of strings" unless c.literal?
+
+        c.text
+      end
+    end
+
+    def warn_unknown(allowed)
+      @nodes.keys.each do |k|
+        Munagi.warn("#{@where}: option `#{k}` is not supported and ignored") unless allowed.include?(k)
+      end
+    end
+  end
+
+  class DSL
+    COLUMN_TYPES = %w[
+      string text integer bigint float decimal numeric boolean date datetime timestamp timestamptz time binary
+      bit bit_varying serial bigserial
+    ] + Types::SAME_NAME
+
+    COLUMN_OPTIONS = %w[limit precision scale null default array comment index].freeze
+
+    def initialize
+      @schema = Schema.new
+      @pending_indexes = []
+      @loading = []
+    end
+
+    def self.load(path)
+      new.load_file(path)
+    end
+
+    def self.load_string(src, path)
+      new.load_source(src, path)
+    end
+
+    def load_file(path)
+      eval_file(path)
+      finish
+    end
+
+    def load_source(src, path)
+      eval_source(src, path)
+      finish
+    end
+
+    private
+
+    def finish
+      @pending_indexes.each do |idx|
+        t = @schema.tables[idx.table]
+        raise Error, "add_index: table `#{idx.table}` is not defined" if t.nil?
+
+        add_index_to(t, idx)
+      end
+      @schema
+    end
+
+    def eval_file(path)
+      raise Error, "#{path}: file not found" unless File.exist?(path)
+      raise Error, "#{path}: circular require" if @loading.include?(path)
+
+      @loading << path
+      eval_source(File.read(path), path)
+      @loading.pop
+    end
+
+    def eval_source(src, path)
+      begin
+        root = AST.parse(src)
+      rescue Error => e
+        raise Error, "#{path}: #{e.message}"
+      end
+      eval_top(root, path)
+    end
+
+    def where(path, node)
+      "#{path}:#{node.line}"
+    end
+
+    def unsupported(path, node)
+      raise Error, "#{where(path, node)}: unsupported syntax: #{node.describe}"
+    end
+
+    def eval_top(block, path)
+      block.children.each do |n|
+        unsupported(path, n) unless n.kind == "call"
+
+        if n.text == "define" && !n.body.nil?
+          eval_top(n.body, path)
+          next
+        end
+        unsupported(path, n) unless n.recv.nil?
+
+        case n.text
+        when "create_table" then create_table(n, path)
+        when "add_index" then add_index(n, path)
+        when "add_foreign_key" then add_foreign_key(n, path)
+        when "enable_extension" then enable_extension(n, path)
+        when "execute" then execute(n, path)
+        when "require", "require_relative" then require_file(n, path)
+        else unsupported(path, n)
+        end
+      end
+    end
+
+    # Split arguments into positional ones and the trailing keyword hash.
+    def split_args(n)
+      args = n.children.dup
+      opts = nil
+      opts = args.pop if !args.empty? && args.last.kind == "hash"
+      [args, opts]
+    end
+
+    def arg_str(path, n, arg, what)
+      raise Error, "#{where(path, n)}: #{what} must be a string or symbol" if arg.nil? || !arg.literal?
+
+      arg.text
+    end
+
+    def require_file(n, path)
+      args, = split_args(n)
+      name = arg_str(path, n, args[0], "require path")
+      base = name.start_with?("/") ? name : File.join(File.dirname(path), name)
+      file = File.exist?(base) ? base : "#{base}.rb"
+      eval_file(file)
+    end
+
+    def enable_extension(n, path)
+      args, = split_args(n)
+      name = arg_str(path, n, args[0], "extension name")
+      @schema.extensions << name unless @schema.extensions.include?(name)
+    end
+
+    def execute(n, path)
+      raise Error, "#{where(path, n)}: execute with a condition block is not supported" unless n.body.nil?
+
+      args, = split_args(n)
+      @schema.executes << arg_str(path, n, args[0], "SQL")
+    end
+
+    def create_table(n, path)
+      args, opts_node = split_args(n)
+      name = arg_str(path, n, args[0], "table name")
+      raise Error, "#{where(path, n)}: table `#{name}` is already defined" if @schema.tables.key?(name)
+
+      opts = Opts.new(where(path, n), opts_node)
+      opts.warn_unknown(%w[id primary_key force comment default options if_not_exists limit])
+      table = Table.new(name)
+      table.comment = opts.str("comment")
+      primary_key(table, opts, path, n)
+      eval_table_body(table, n.body, path) unless n.body.nil?
+      table.primary_key.each do |pk|
+        col = table.column(pk)
+        raise Error, "#{where(path, n)}: primary key column `#{pk}` of `#{name}` is not defined" if col.nil?
+
+        col.null = false
+      end
+      @schema.tables[name] = table
+    end
+
+    def primary_key(table, opts, path, n)
+      pk_node = opts.node("primary_key")
+      if !pk_node.nil? && pk_node.kind == "array"
+        table.primary_key = opts.strs("primary_key")
+        return
+      end
+
+      id = opts.node("id")
+      if !id.nil? && id.kind == "kw" && id.text == "false"
+        pk = opts.str("primary_key")
+        table.primary_key = [pk] unless pk.nil?
+        return
+      end
+
+      type = "bigint"
+      limit = opts.int("limit")
+      unless id.nil?
+        if id.literal?
+          type = id.text
+        elsif id.kind == "hash"
+          idopts = Opts.new(where(path, n), id)
+          type = idopts.str("type") || "bigint"
+          limit = idopts.int("limit")
+        elsif !(id.kind == "kw" && id.text == "true")
+          raise Error, "#{where(path, n)}: `id` must be false, a type or a hash"
+        end
+      end
+
+      serial = false
+      if type == "serial" || type == "bigserial"
+        serial = true
+        type = type == "serial" ? "integer" : "bigint"
+      elsif (type == "integer" || type == "bigint" || type == "primary_key") && !opts.has?("default")
+        serial = true
+        type = "bigint" if type == "primary_key"
+      end
+
+      sql = COLUMN_TYPES.include?(type) ? Types.to_sql(type, limit, -1, nil) : Types.canonical(type)
+      col = Column.new(opts.str("primary_key") || "id", sql)
+      col.null = false
+      if serial
+        col.default = Value.new("serial", "")
+      elsif opts.has?("default")
+        col.default = value(opts.node("default"), path, n)
+      elsif type == "uuid"
+        col.default = Value.new("expr", "gen_random_uuid()")
+      end
+      table.columns << col
+      table.primary_key = [col.name]
+    end
+
+    def eval_table_body(table, body, path)
+      body.children.each do |n|
+        unsupported(path, n) unless n.kind == "call" && !n.recv.nil? && n.recv.kind == "lvar"
+        args, opts_node = split_args(n)
+        opts = Opts.new(where(path, n), opts_node)
+
+        case n.text
+        when "index"
+          idx = build_index(table.name, args[0], opts, path, n)
+          add_index_to(table, idx)
+        when "timestamps"
+          opts.warn_unknown(%w[null precision default])
+          %w[created_at updated_at].each do |c|
+            col = build_column(c, "datetime", opts, path, n)
+            col.null = opts.bool("null", false)
+            add_column_to(table, col, path, n)
+          end
+        when "references", "belongs_to"
+          args.each { |a| references(table, arg_str(path, n, a, "reference name"), opts, path, n) }
+        when "column"
+          name = arg_str(path, n, args[0], "column name")
+          type = arg_str(path, n, args[1], "column type")
+          opts.warn_unknown(COLUMN_OPTIONS)
+          col = if COLUMN_TYPES.include?(type)
+                  build_column(name, type, opts, path, n)
+                else
+                  build_raw_column(name, type, opts, path, n)
+                end
+          add_column_to(table, col, path, n)
+          column_index(table, col, opts, path, n)
+        else
+          unsupported(path, n) unless COLUMN_TYPES.include?(n.text)
+          raise Error, "#{where(path, n)}: column name is missing" if args.empty?
+
+          opts.warn_unknown(COLUMN_OPTIONS)
+          args.each do |a|
+            col = build_column(arg_str(path, n, a, "column name"), n.text, opts, path, n)
+            add_column_to(table, col, path, n)
+            column_index(table, col, opts, path, n)
+          end
+        end
+      end
+    end
+
+    def add_column_to(table, col, path, n)
+      raise Error, "#{where(path, n)}: column `#{col.name}` of `#{table.name}` is already defined" unless table.column(col.name).nil?
+
+      table.columns << col
+    end
+
+    def add_index_to(table, idx)
+      raise Error, "index `#{idx.name}` of `#{table.name}` is already defined" unless table.index(idx.name).nil?
+
+      table.indexes << idx
+    end
+
+    def column_index(table, col, opts, path, n)
+      return unless opts.truthy?("index")
+
+      iopts = opts.node("index").kind == "hash" ? Opts.new(where(path, n), opts.node("index")) : Opts.new(where(path, n), nil)
+      add_index_to(table, build_index(table.name, Node.new("str", col.name, n.line, []), iopts, path, n))
+    end
+
+    def build_column(name, type, opts, path, n)
+      serial = false
+      if type == "serial" || type == "bigserial"
+        serial = true
+        type = type == "serial" ? "integer" : "bigint"
+      end
+
+      precision = -1
+      if opts.has?("precision")
+        pn = opts.node("precision")
+        precision = pn.kind == "kw" && pn.text == "nil" ? nil : opts.int("precision")
+      end
+      sql = begin
+        Types.to_sql(type, opts.int("limit"), precision, opts.int("scale"))
+      rescue Error => e
+        raise Error, "#{where(path, n)}: #{e.message}"
+      end
+      col = Column.new(name, sql)
+      apply_column_options(col, opts, path, n)
+      col.default = Value.new("serial", "") if serial
+      col
+    end
+
+    def build_raw_column(name, sql, opts, path, n)
+      col = Column.new(name, Types.canonical(sql))
+      apply_column_options(col, opts, path, n)
+      col
+    end
+
+    def apply_column_options(col, opts, path, n)
+      col.array = opts.bool("array", false)
+      col.null = opts.bool("null", true)
+      col.comment = opts.str("comment")
+      col.default = value(opts.node("default"), path, n) if opts.has?("default")
+    end
+
+    def value(node, path, n)
+      case node.kind
+      when "str", "sym" then Value.new("str", node.text)
+      when "int" then Value.new("int", node.text.to_i.to_s)
+      when "float" then Value.new("float", node.text)
+      when "kw"
+        return nil if node.text == "nil"
+
+        Value.new("bool", node.text)
+      when "lambda"
+        body = node.children[0]
+        raise Error, "#{where(path, n)}: a default lambda must return a string" unless body.kind == "str"
+
+        Value.new("expr", body.text)
+      when "array"
+        items = node.children.map do |c|
+          raise Error, "#{where(path, n)}: unsupported array default" unless c.literal? || c.kind == "int" || c.kind == "float"
+
+          c.text
+        end
+        Value.new("array", "", items)
+      else
+        raise Error, "#{where(path, n)}: unsupported default: #{node.describe}"
+      end
+    end
+
+    def references(table, name, opts, path, n)
+      opts.warn_unknown(%w[type polymorphic index foreign_key null default comment limit])
+      if opts.bool("polymorphic", false)
+        tcol = Column.new("#{name}_type", "character varying")
+        tcol.null = opts.bool("null", true)
+        add_column_to(table, tcol, path, n)
+      end
+      type = opts.str("type") || "bigint"
+      col = Column.new("#{name}_id", Types.to_sql(type, opts.int("limit"), -1, nil))
+      col.null = opts.bool("null", true)
+      col.comment = opts.str("comment")
+      col.default = value(opts.node("default"), path, n) if opts.has?("default")
+      add_column_to(table, col, path, n)
+
+      if !opts.has?("index") || opts.truthy?("index")
+        cols = opts.bool("polymorphic", false) ? ["#{name}_type", col.name] : [col.name]
+        iopts = opts.has?("index") && opts.node("index").kind == "hash" ? Opts.new(where(path, n), opts.node("index")) : Opts.new(where(path, n), nil)
+        arr = Node.new("array", "", n.line, cols.map { |c| Node.new("str", c, n.line, []) })
+        add_index_to(table, build_index(table.name, arr, iopts, path, n))
+      end
+
+      return unless opts.truthy?("foreign_key")
+
+      to_table = Util.pluralize(name)
+      fk_opts = Opts.new(where(path, n), nil)
+      if opts.node("foreign_key").kind == "hash"
+        fk_opts = Opts.new(where(path, n), opts.node("foreign_key"))
+        to_table = fk_opts.str("to_table") || to_table
+      end
+      fk = ForeignKey.new(fk_opts.str("name") || default_fk_name(table.name, col.name), table.name, to_table)
+      fk.columns = [col.name]
+      fk.primary_key = fk_opts.has?("primary_key") ? fk_opts.strs("primary_key") : ["id"]
+      fk.on_delete = action(fk_opts.str("on_delete"), path, n)
+      fk.on_update = action(fk_opts.str("on_update"), path, n)
+      add_fk(fk, path, n)
+    end
+
+    def build_index(table, cols, opts, path, n)
+      opts.warn_unknown(%w[name unique using where order])
+      raise Error, "#{where(path, n)}: index columns are missing" if cols.nil?
+
+      columns = []
+      expression = nil
+      if cols.kind == "array"
+        columns = cols.children.map { |c| arg_str(path, n, c, "index column") }
+      elsif cols.literal? && cols.text.match?(/\A\w+\z/)
+        columns = [cols.text]
+      elsif cols.literal?
+        expression = cols.text
+      else
+        raise Error, "#{where(path, n)}: index columns must be a string or an array"
+      end
+
+      name = opts.str("name")
+      if name.nil?
+        raise Error, "#{where(path, n)}: an expression index needs `name`" unless expression.nil?
+
+        name = "index_#{table}_on_#{columns.join('_and_')}"
+      end
+
+      idx = Index.new(name, table)
+      idx.columns = columns
+      idx.expression = expression
+      idx.unique = opts.bool("unique", false)
+      idx.access_method = opts.str("using") || "btree"
+      idx.where = opts.str("where")
+
+      order = opts.node("order")
+      unless order.nil?
+        if order.literal?
+          columns.each { |c| idx.orders[c] = order.text.downcase } if order.text.downcase == "desc"
+        elsif order.kind == "hash"
+          oo = Opts.new(where(path, n), order)
+          oo.keys.each do |k|
+            v = (oo.str(k) || "").downcase
+            idx.orders[k] = v if v == "desc"
+          end
+        end
+      end
+      idx
+    end
+
+    def add_index(n, path)
+      args, opts_node = split_args(n)
+      table = arg_str(path, n, args[0], "table name")
+      @pending_indexes << build_index(table, args[1], Opts.new(where(path, n), opts_node), path, n)
+    end
+
+    def add_foreign_key(n, path)
+      args, opts_node = split_args(n)
+      from = arg_str(path, n, args[0], "table name")
+      to = arg_str(path, n, args[1], "table name")
+      opts = Opts.new(where(path, n), opts_node)
+      opts.warn_unknown(%w[column primary_key name on_delete on_update])
+      columns = opts.has?("column") ? opts.strs("column") : ["#{Util.singularize(to)}_id"]
+      fk = ForeignKey.new(opts.str("name") || default_fk_name(from, columns.join("_")), from, to)
+      fk.columns = columns
+      fk.primary_key = opts.has?("primary_key") ? opts.strs("primary_key") : ["id"]
+      fk.on_delete = action(opts.str("on_delete"), path, n)
+      fk.on_update = action(opts.str("on_update"), path, n)
+      add_fk(fk, path, n)
+    end
+
+    def add_fk(fk, path, n)
+      if @schema.foreign_keys.any? { |f| f.from_table == fk.from_table && f.name == fk.name }
+        raise Error, "#{where(path, n)}: foreign key `#{fk.name}` of `#{fk.from_table}` is already defined"
+      end
+
+      @schema.foreign_keys << fk
+    end
+
+    def action(v, path, n)
+      return nil if v.nil?
+      return v if %w[cascade nullify restrict].include?(v)
+
+      raise Error, "#{where(path, n)}: unknown foreign key action: #{v}"
+    end
+
+    def default_fk_name(table, column)
+      Util.default_fk_name(table, column)
+    end
+  end
+end
