@@ -52,3 +52,12 @@ add_foreign_key "dept_emp", "departments", column: "dept_no", primary_key: "dept
 create_view "active_users", sql_definition: "SELECT id, name FROM users WHERE active"
 
 create_view "active_user_names", sql_definition: "SELECT name FROM active_users"
+
+create_table "events", primary_key: ["id", "created_at"], options: "PARTITION BY RANGE (created_at)", force: :cascade do |t|
+  t.bigserial "id", null: false
+  t.datetime "created_at", null: false
+  t.index ["created_at"], name: "idx_events_created_at"
+end
+
+create_partition "events_2024", partition_of: "events", for_values: "FROM ('2024-01-01 00:00:00') TO ('2025-01-01 00:00:00')"
+create_partition "events_default", partition_of: "events", default: true

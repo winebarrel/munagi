@@ -40,3 +40,8 @@ add_foreign_key "post_tags", "posts"
 create_view "active_users", sql_definition: "select `users`.`id` AS `id`,`users`.`name` AS `name` from `users` where (0 <> `users`.`active`)"
 
 create_view "active_user_names", sql_definition: "select `active_users`.`name` AS `name` from `active_users`"
+
+create_table "logs", primary_key: ["id", "logged_on"], options: "PARTITION BY RANGE (year(logged_on)) (PARTITION p2024 VALUES LESS THAN (2025), PARTITION pmax VALUES LESS THAN MAXVALUE)", force: :cascade do |t|
+  t.bigint "id", null: false
+  t.date "logged_on", null: false
+end

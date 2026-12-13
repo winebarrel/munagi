@@ -172,6 +172,7 @@ module Munagi
         when "enable_extension" then enable_extension(n, path)
         when "create_enum" then create_enum(n, path)
         when "create_view" then create_view(n, path)
+        when "create_partition" then create_partition(n, path)
         when "execute" then execute(n, path)
         when "require", "require_relative" then require_file(n, path)
         else unsupported(path, n)
@@ -234,6 +235,37 @@ module Munagi
       col
     end
 
+    def partition_by(opts)
+      m = (opts.str("options") || "").match(/PARTITION BY\s+(.+)\z/im)
+      m.nil? ? nil : m[1].strip
+    end
+
+    # create_partition "events_2024", partition_of: "events",
+    #   for_values: "FROM ('2024-01-01') TO ('2025-01-01')"
+    # or default: true for the default partition.
+    def create_partition(n, path)
+      args, opts_node = split_args(n)
+      name = arg_str(path, n, args[0], "partition name")
+      raise Error, "#{where(path, n)}: table `#{name}` is already defined" if @schema.partitions.key?(name) || @schema.tables.key?(name)
+
+      opts = Opts.new(where(path, n), opts_node)
+      opts.warn_unknown(%w[partition_of for_values default options])
+      parent = opts.str("partition_of")
+      raise Error, "#{where(path, n)}: `partition_of` is missing" if parent.nil?
+
+      bound = opts.bool("default", false) ? "DEFAULT" : opts.str("for_values")
+      raise Error, "#{where(path, n)}: `for_values` or `default: true` is needed" if bound.nil?
+
+      p = Partition.new(name, parent, Util.squish(bound))
+      p.partition_by = partition_by(opts)
+      begin
+        @d.create_partition(p)
+      rescue Error => e
+        raise Error, "#{where(path, n)}: #{e.message}"
+      end
+      @schema.partitions[name] = p
+    end
+
     # create_view "name", sql_definition: <<-SQL ... SQL, as scenic writes it.
     def create_view(n, path)
       args, opts_node = split_args(n)
@@ -275,6 +307,7 @@ module Munagi
       table.collation = opts.str("collation")
       engine = (opts.str("options") || "").match(/ENGINE\s*=\s*(\w+)/i)
       table.engine = engine[1] unless engine.nil?
+      table.partition_by = partition_by(opts)
       primary_key(table, opts, path, n)
       eval_table_body(table, n.body, path) unless n.body.nil?
       table.primary_key.each do |pk|

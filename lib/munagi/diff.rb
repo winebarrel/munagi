@@ -54,6 +54,9 @@ module Munagi
         end
       end
 
+      partitions
+      dropped_partitions = @drop_table ? @from.partitions.keys.reject { |n| @to.partitions.key?(n) } : []
+      dropped_partitions.reverse.each { |n| @sqls.concat(@d.drop_table(n)) }
       dropped.each { |n| @sqls.concat(@d.drop_table(n)) }
       drop_enums(dropped) if @drop_table
 
@@ -147,6 +150,22 @@ module Munagi
       end
     end
 
+    # New partitions are created in Schemafile order, so a partition that is
+    # itself partitioned comes before its own partitions. A partition is not
+    # moved or given other bounds: that is only warned about.
+    def partitions
+      @to.partitions.each_key do |name|
+        p = @to.partitions[name]
+        cur = @from.partitions[name]
+        if cur.nil?
+          @sqls.concat(@d.create_partition(p))
+        elsif cur.parent != p.parent || !@d.same_partitioning?(cur.bound, p.bound) ||
+              !@d.same_partitioning?(cur.partition_by, p.partition_by)
+          Munagi.warn("partition `#{name}` differs, but munagi does not change partitions")
+        end
+      end
+    end
+
     # A view that uses one being dropped has to go too, and comes back with
     # the definition in the Schemafile.
     def add_dependent_views(changed, dropped)
@@ -179,6 +198,10 @@ module Munagi
       Munagi.warn("primary key of `#{t.name}` differs; use --allow-pk-change to change it") if pk_changed && !change_pk
       pk_cols = pk_changed ? (cur.primary_key + t.primary_key).uniq : []
       pk_sqls = []
+
+      unless @d.same_partitioning?(cur.partition_by, t.partition_by)
+        Munagi.warn("partitioning of `#{t.name}` differs, but munagi does not change partitioning")
+      end
 
       opt = @d.table_options_differ(cur, t)
       Munagi.warn("table option `#{opt}` of `#{t.name}` differs, but munagi does not change table options") unless opt.nil?

@@ -77,6 +77,7 @@ PostgreSQL:
 
 - types such as `jsonb`, `uuid`, `inet` and `citext`, the `array` column option, `enable_extension`, and `using` for indexes
 - `t.unique_constraint` and `add_unique_constraint` with `name`, `deferrable` and `nulls_not_distinct`; `t.exclusion_constraint` and `add_exclusion_constraint` with `name`, `using`, `where` and `deferrable`. A changed constraint is dropped and added again.
+- partitioning: `create_table` with `options: "PARTITION BY RANGE (...)"`, and the partitions with `create_partition "name", partition_of: "parent", for_values: "FROM (...) TO (...)"` (or `default: true`, and `options: "PARTITION BY ..."` for a partition that is partitioned itself). New partitions are created; a partition with other bounds is only warned about, and with `--drop-table` partitions no longer in the Schemafile are dropped.
 - `create_enum` and `t.enum` with `enum_type`. New values are added with `ALTER TYPE ... ADD VALUE`; removing or reordering values is only warned about, since PostgreSQL cannot do it. A value added in the same apply cannot be used yet, for example as a default, because the apply runs in one transaction. With `--drop-table`, an enum no longer in the Schemafile is dropped.
 
 MySQL (8.0 or later):
@@ -85,10 +86,9 @@ MySQL (8.0 or later):
 - column options `unsigned`, `size` for text and binary, and `collation`; a column `collation` is compared only when the Schemafile gives it
 - index options `length` and `type: :fulltext` or `:spatial`
 - an index MySQL creates for a foreign key need not be declared
+- partitioning in `options: "PARTITION BY ..."`, including the partition list. It is used when a table is created, and a difference is only warned about.
 
 Primary keys change only with `--allow-pk-change`. When the key columns stay the same, only the columns are changed; otherwise the key is dropped and added again, which fails while foreign keys refer to it.
-
-Not supported yet: partitions.
 
 Differences from Ridgepole:
 

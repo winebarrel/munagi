@@ -192,6 +192,15 @@ module Munagi
       raise Error, "enum types are not supported on #{name}; use t.column \"name\", \"enum(...)\""
     end
 
+    # Partitioning. partition_by is the clause after PARTITION BY.
+    def same_partitioning?(a, b)
+      Util.squish(a || "").downcase == Util.squish(b || "").downcase
+    end
+
+    def create_partition(_p)
+      raise Error, "create_partition is not supported on #{name}; give the partitions in options: \"PARTITION BY ...\""
+    end
+
     # Views. A view that changes is dropped and created again.
     def create_view(v)
       raise Error, "materialized views are not supported on #{name}" if v.materialized

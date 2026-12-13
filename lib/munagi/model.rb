@@ -134,12 +134,13 @@ module Munagi
 
   class Table
     attr_accessor :name, :columns, :primary_key, :indexes, :comment, :charset, :collation, :engine, :constraints,
-                  :renamed_from, :primary_key_name
+                  :renamed_from, :primary_key_name, :partition_by
 
     def initialize(name)
       @name = name
       @renamed_from = nil
       @primary_key_name = nil
+      @partition_by = nil
       @columns = []
       @primary_key = []
       @indexes = []
@@ -160,6 +161,19 @@ module Munagi
 
     def constraint(name)
       @constraints.find { |c| c.name == name }
+    end
+  end
+
+  # A PostgreSQL partition: CREATE TABLE name PARTITION OF parent bound.
+  # bound is what follows FOR VALUES, or DEFAULT.
+  class Partition
+    attr_accessor :name, :parent, :bound, :partition_by
+
+    def initialize(name, parent, bound)
+      @name = name
+      @parent = parent
+      @bound = bound
+      @partition_by = nil
     end
   end
 
@@ -185,10 +199,11 @@ module Munagi
   end
 
   class Schema
-    attr_accessor :tables, :foreign_keys, :extensions, :executes, :enums, :views
+    attr_accessor :tables, :foreign_keys, :extensions, :executes, :enums, :views, :partitions
 
     def initialize
       @tables = {}
+      @partitions = {}
       @enums = {}
       @views = {}
       @foreign_keys = []
@@ -240,6 +255,11 @@ module Munagi
         next if Util.target?(name, only, ignore)
 
         @views.delete(name)
+      end
+      @partitions.each_key do |name|
+        next if Util.target?(name, only, ignore)
+
+        @partitions.delete(name)
       end
     end
   end
