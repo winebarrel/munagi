@@ -1,0 +1,13 @@
+desc: "The values of enum and set keep their case and the spaces in them"
+to: |
+  create_table "posts", force: :cascade do |t|
+    t.column "status", "enum('Draft One', 'Published')", default: "Draft One"
+    t.column "tags", "SET('A b','c')"
+  end
+sql: |
+  CREATE TABLE `posts` (
+    `id` bigint NOT NULL AUTO_INCREMENT,
+    `status` enum('Draft One','Published') NULL DEFAULT 'Draft One',
+    `tags` set('A b','c') NULL,
+    PRIMARY KEY (`id`)
+  );

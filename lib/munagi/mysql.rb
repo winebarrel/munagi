@@ -100,6 +100,10 @@ module Munagi
     }.freeze
 
     def canonical(sql)
+      # The values of enum and set keep their case and the spaces in them.
+      m = Util.squish(sql).match(/\A(enum|set)\s*\((.*)\)\z/i)
+      return "#{m[1].downcase}(#{Util.split_top(m[2]).join(",")})" unless m.nil?
+
       s = Util.squish(sql.downcase)
       m = s.match(/\A([a-z ]+?)\s*(\([^)]*\))?((?: unsigned| zerofill| signed)*)\z/)
       return s if m.nil?
