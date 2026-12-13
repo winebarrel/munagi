@@ -14,6 +14,11 @@ module Munagi
         version  Show the version
     TEXT
 
+    # Heads the execute statements in the output of apply. They are not
+    # compared with the database and run on every apply, so they are kept
+    # apart from the changes, after "No change" too.
+    EXECUTE_HEADER = "-- execute statements (run on every apply)".freeze
+
     def initialize(argv)
       @argv = argv.dup
       @config = nil
@@ -116,6 +121,7 @@ module Munagi
       puts "No change" if sqls.empty?
       if @dry_run
         sqls.each { |sql| puts "#{sql};" }
+        puts EXECUTE_HEADER unless to.executes.empty?
         to.executes.each { |sql| puts "#{Util.strip_sql(sql)};" }
         return 0
       end
@@ -140,6 +146,7 @@ module Munagi
           raise e
         end
 
+        puts EXECUTE_HEADER unless to.executes.empty?
         to.executes.each_with_index do |sql, i|
           puts "#{Util.strip_sql(sql)};"
           note = sqls.empty? && i.zero? ? nil : "The statements before it were run."

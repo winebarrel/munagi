@@ -34,6 +34,7 @@ require "uri"
 ROOT = File.expand_path("..", __dir__)
 MUNAGI = File.expand_path(ENV.fetch("MUNAGI", "munagi"), ROOT)
 KEYS = %w[desc repo ref path adapter plugins setup_sql pending].freeze
+EXECUTE_HEADER = "-- execute statements (run on every apply)".freeze
 URL_ENV = { "postgresql" => "MUNAGI_TEST_PG_URL", "mysql" => "MUNAGI_TEST_MYSQL_URL" }.freeze
 
 class OssRunner
@@ -101,15 +102,23 @@ class OssRunner
     return "apply failed:\n#{tail(out + err)}" unless st.zero?
 
     out, err, = munagi("apply", "-c", url, "-f", "Schemafile", "--dry-run", *plugins)
-    return "apply is not idempotent:\n#{tail(out + err)}" unless out.lines[1] == "No change\n"
+    return "apply is not idempotent:\n#{tail(out + err)}" unless schema_changes(out) == "No change\n"
 
     out, err, st = munagi("export", "-c", url, "-o", "exported.schema")
     return "export failed:\n#{tail(out + err)}" unless st.zero?
 
     out, err, = munagi("apply", "-c", url, "-f", "exported.schema", "--dry-run")
-    return "export does not round-trip:\n#{tail(out + err)}" unless out.lines[1] == "No change\n"
+    return "export does not round-trip:\n#{tail(out + err)}" unless schema_changes(out) == "No change\n"
 
     nil
+  end
+
+  # What a dry-run prints of the schema changes: the lines after the first,
+  # up to the execute statements, which run on every apply.
+  def schema_changes(out)
+    lines = out.lines.drop(1)
+    i = lines.index("#{EXECUTE_HEADER}\n")
+    (i.nil? ? lines : lines.take(i)).join
   end
 
   def report(name, pending, error)

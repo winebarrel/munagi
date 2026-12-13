@@ -53,6 +53,8 @@ munagi diff Schemafile database.yml
 
 `apply` runs the schema changes, then the `execute` statements. On PostgreSQL the schema changes run in one transaction. MySQL cannot roll back DDL, so changes made before a failure stay.
 
+The `execute` statements are not compared with the database: they run on every apply, even when the schema has no change. `apply` prints them after the schema changes, or after `No change`, under the line `-- execute statements (run on every apply)`. `diff` does not print them.
+
 `diff` exits with 1 when the sources differ. To compare two Schemafiles, give `-c` to tell the database type.
 
 ## Client libraries
@@ -149,7 +151,7 @@ puts "binary(16)"
 munagi apply -c database.yml -f Schemafile --plugin uuid.rb
 ```
 
-`test/oss/plugins` has a plugin that turns `create_trigger` of the hair_trigger gem into `execute` statements.
+`test/oss/plugins` has a plugin that turns `create_trigger` of the hair_trigger gem into `execute` statements. Like any `execute`, they run on every apply.
 
 ## Build
 

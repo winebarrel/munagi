@@ -47,6 +47,7 @@ MUNAGI = File.expand_path(ENV.fetch("MUNAGI", "munagi"), ROOT)
 NO_SERVER = { "postgresql" => "postgres://127.0.0.1:1/none", "mysql" => "mysql2://127.0.0.1:1/none" }.freeze
 KEYS = %w[desc files from from_sql to flags sql warn database_sql database_warn exported steps].freeze
 STEP_KEYS = %w[run sql file status stdout stderr stdout_match stderr_match env].freeze
+EXECUTE_HEADER = "-- execute statements (run on every apply)".freeze
 VERSION = File.read(File.join(ROOT, "lib/munagi/version.rb"))[/VERSION = "(.+)"/, 1]
 
 class Runner
@@ -153,13 +154,21 @@ class Runner
     out, err, st = munagi(["apply", "-c", @url, "-f", "to.schema", *flags(c)])
     check("#{name}: apply", st.zero? ? "ok" : out + err, "ok")
     out, = munagi(["apply", "-c", @url, "-f", "to.schema", *flags(c), "--dry-run"])
-    check("#{name}: apply is idempotent", out.lines[1], "No change\n")
+    check("#{name}: apply is idempotent", schema_changes(out), "No change\n")
 
     out, = munagi(["export", "-c", @url])
     check("#{name}: export", out, c["to"]) if c["exported"]
     File.write(File.join(@dir, "exported.schema"), out)
     out, = munagi(["apply", "-c", @url, "-f", "exported.schema", "--dry-run"])
-    check("#{name}: export round-trips", out.lines[1], "No change\n")
+    check("#{name}: export round-trips", schema_changes(out), "No change\n")
+  end
+
+  # What a dry-run prints of the schema changes: the lines after the first,
+  # up to the execute statements, which run on every apply.
+  def schema_changes(out)
+    lines = out.lines.drop(1)
+    i = lines.index("#{EXECUTE_HEADER}\n")
+    (i.nil? ? lines : lines.take(i)).join
   end
 
   def run_step(label, s)
