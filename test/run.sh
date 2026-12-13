@@ -85,6 +85,30 @@ run_tests() {
   check "split export round-trips" "$(last_line $M apply -c "$URL" -f "$TMP/split/Schemafile" --dry-run)" "No change"
 }
 
+# Schemafile errors are reported before connecting, so these need no server.
+error_of() {
+  printf '%b' "$1" >"$TMP/bad.schema"
+  $M apply -c postgres://127.0.0.1:1/none -f "$TMP/bad.schema" 2>&1 >/dev/null | head -n 1
+}
+
+ADAPTER=dsl
+check "procedural code is rejected" "$(error_of 'create_table "a" do |t|\nend\n[1].each { |i| foo }\n')" \
+  "[ERROR] $TMP/bad.schema:3: unsupported syntax: \`each\`"
+check "local variables are rejected" "$(error_of 'x = "a"\n')" \
+  "[ERROR] $TMP/bad.schema:1: unsupported syntax: local variable write"
+check "unknown column types are rejected" "$(error_of 'create_table "a" do |t|\n  t.strin "x"\nend\n')" \
+  "[ERROR] $TMP/bad.schema:2: unsupported syntax: \`strin\`"
+check "option values are checked" "$(error_of 'create_table "a" do |t|\n  t.string "x", null: 1\nend\n')" \
+  "[ERROR] $TMP/bad.schema:2: \`null\` must be true or false"
+check "execute conditions are rejected" "$(error_of 'execute("SELECT 1") { |c| true }\n')" \
+  "[ERROR] $TMP/bad.schema:1: execute with a condition block is not supported"
+check "syntax errors are reported" "$(error_of 'create_table "a" do |t\n')" \
+  "[ERROR] $TMP/bad.schema: line 2: syntax error: expected the block parameters to end with \`|\`"
+check "duplicate columns are rejected" "$(error_of 'create_table "a" do |t|\n  t.string "x"\n  t.text "x"\nend\n')" \
+  "[ERROR] $TMP/bad.schema:3: column \`x\` of \`a\` is already defined"
+check "unknown options are warned about" "$(error_of 'create_table "a", foo: 1 do |t|\nend\n')" \
+  "[WARN] $TMP/bad.schema:1: option \`foo\` is not supported and ignored"
+
 tested=0
 if [ -n "${MUNAGI_TEST_PG_URL:-}" ]; then
   ADAPTER=postgresql URL=$MUNAGI_TEST_PG_URL run_tests
