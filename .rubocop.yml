@@ -7,6 +7,9 @@ AllCops:
   Exclude:
     - "spinel/**/*"
     - "vendor/**/*"
+    # Sample Schemafiles, written as `munagi export` prints them.
+    - "demo/Schemafile"
+    - "demo/*.schema"
 
 Style/StringLiterals:
   EnforcedStyle: double_quotes
