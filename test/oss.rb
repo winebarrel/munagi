@@ -102,13 +102,13 @@ class OssRunner
     return "apply failed:\n#{tail(out + err)}" unless st.zero?
 
     out, err, = munagi("apply", "-c", url, "-f", "Schemafile", "--dry-run", *plugins)
-    return "apply is not idempotent:\n#{tail(out + err)}" unless schema_changes(out) == "No change\n"
+    return "apply is not idempotent:\n#{tail(out + err)}" unless schema_changes(out) == "-- No change\n"
 
     out, err, st = munagi("export", "-c", url, "-o", "exported.schema")
     return "export failed:\n#{tail(out + err)}" unless st.zero?
 
     out, err, = munagi("apply", "-c", url, "-f", "exported.schema", "--dry-run")
-    return "export does not round-trip:\n#{tail(out + err)}" unless schema_changes(out) == "No change\n"
+    return "export does not round-trip:\n#{tail(out + err)}" unless schema_changes(out) == "-- No change\n"
 
     nil
   end

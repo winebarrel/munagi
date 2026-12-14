@@ -15,7 +15,7 @@ steps:
   - run: apply -c $URL
     status: 1
     stdout: |
-      Apply `Schemafile`
+      -- Apply `Schemafile`
       CREATE TABLE `a_new` (
         `id` bigint NOT NULL AUTO_INCREMENT,
         PRIMARY KEY (`id`)
@@ -25,14 +25,14 @@ steps:
   - run: apply -c $URL --dry-run
     status: 0
     stdout: |
-      Apply `Schemafile` (dry-run)
+      -- Apply `Schemafile` (dry-run)
       CREATE UNIQUE INDEX `idx_x` ON `dups` (`x`);
     stderr: ""
   - run: apply -c $URL -f execute.schema
     status: 1
     stdout: |
-      Apply `execute.schema`
-      No change
+      -- Apply `execute.schema`
+      -- No change
       -- execute statements (run on every apply)
       SELECT * FROM nowhere;
     stderr_match: "\\A\\[ERROR\\] .*nowhere"

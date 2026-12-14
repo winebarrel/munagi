@@ -15,7 +15,7 @@ module Munagi
 
     # Heads the execute statements in the output of apply. They are not
     # compared with the database and run on every apply, so they are kept
-    # apart from the changes, after "No change" too.
+    # apart from the changes, after "-- No change" too.
     EXECUTE_HEADER = "-- execute statements (run on every apply)".freeze
 
     def initialize(argv)
@@ -119,8 +119,8 @@ module Munagi
       dialect.allow_pk_change = @allow_pk_change
       diff = Diff.new(dialect, from, to, @drop_table)
       sqls = diff.statements
-      puts "Apply `#{@file}`#{" (dry-run)" if @dry_run}"
-      puts "No change" if sqls.empty?
+      puts "-- Apply `#{@file}`#{" (dry-run)" if @dry_run}"
+      puts "-- No change" if sqls.empty?
       if @dry_run
         sqls.each { |sql| puts "#{sql};" }
         puts EXECUTE_HEADER unless to.executes.empty?

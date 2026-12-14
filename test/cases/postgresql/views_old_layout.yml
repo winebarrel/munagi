@@ -40,7 +40,7 @@ files:
 steps:
   - run: apply -c $URL -f changed.schema --dry-run
     stdout: |
-      Apply `changed.schema` (dry-run)
+      -- Apply `changed.schema` (dry-run)
       DROP VIEW "active_users";
       CREATE VIEW "active_users" AS
       SELECT users.id,

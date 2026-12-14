@@ -13,7 +13,7 @@ steps:
   - run: apply -c $URL --dry-run
     status: 0
     stdout: |
-      Apply `Schemafile` (dry-run)
+      -- Apply `Schemafile` (dry-run)
       CREATE TABLE "logs" (
         "id" bigserial NOT NULL,
         "msg" character varying,
@@ -26,7 +26,7 @@ steps:
   - run: apply -c $URL
     status: 0
     stdout: |
-      Apply `Schemafile`
+      -- Apply `Schemafile`
       CREATE TABLE "logs" (
         "id" bigserial NOT NULL,
         "msg" character varying,
@@ -39,8 +39,8 @@ steps:
   - run: apply -c $URL
     status: 0
     stdout: |
-      Apply `Schemafile`
-      No change
+      -- Apply `Schemafile`
+      -- No change
       -- execute statements (run on every apply)
       INSERT INTO logs (msg) VALUES ('applied');
       DELETE FROM logs WHERE id > 1;
@@ -48,8 +48,8 @@ steps:
   - run: apply -c $URL --dry-run
     status: 0
     stdout: |
-      Apply `Schemafile` (dry-run)
-      No change
+      -- Apply `Schemafile` (dry-run)
+      -- No change
       -- execute statements (run on every apply)
       INSERT INTO logs (msg) VALUES ('applied');
       DELETE FROM logs WHERE id > 1;
