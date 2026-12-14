@@ -1,6 +1,6 @@
 # Records the demo for the README. Connects with the libpq environment
 # variables (PGHOST, PGPORT, PGUSER, PGPASSWORD) and recreates the
-# munagi_demo database on it.
+# munagi_demo database on it. Needs vhs and bat.
 #
 #   PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=pass make demo
 
@@ -51,14 +51,14 @@ Sleep 3s
 Enter
 Type "# Preview the SQL" Enter
 Sleep 1s
-Type "munagi apply --dry-run" Enter
+Type "munagi apply --dry-run | bat -pp -l sql" Enter
 Sleep 4s
 
 # Apply
 Enter
 Type "# Apply the Schemafile to the database" Enter
 Sleep 1s
-Type "munagi apply" Enter
+Type "munagi apply | bat -pp -l sql" Enter
 Sleep 4s
 
 # Modify
@@ -86,26 +86,26 @@ Sleep 4s
 Enter
 Type "# Preview the SQL for the changes" Enter
 Sleep 1s
-Type "munagi apply --dry-run" Enter
+Type "munagi apply --dry-run | bat -pp -l sql" Enter
 Sleep 4s
 
 # Apply
 Enter
 Type "# Apply only the difference" Enter
 Sleep 1s
-Type "munagi apply" Enter
+Type "munagi apply | bat -pp -l sql" Enter
 Sleep 4s
 
 # Verify
 Enter
 Type "# Nothing is left to apply" Enter
 Sleep 1s
-Type "munagi apply --dry-run" Enter
+Type "munagi apply --dry-run | bat -pp -l sql" Enter
 Sleep 3s
 
 # Export
 Enter
 Type "# Export the database schema" Enter
 Sleep 1s
-Type "munagi export" Enter
+Type "munagi export | bat -pp -l rb" Enter
 Sleep 6s
