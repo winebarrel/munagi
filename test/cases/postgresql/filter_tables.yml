@@ -16,7 +16,7 @@ steps:
   - run: apply -c $URL -f before.schema
     status: 0
     stdout: |
-      Apply `before.schema`
+      -- Apply `before.schema`
       CREATE TABLE "keep_me" (
         "id" bigserial NOT NULL,
         PRIMARY KEY ("id")
@@ -31,20 +31,20 @@ steps:
   - run: apply -c $URL --drop-table -t keep_me --dry-run
     status: 0
     stdout: |
-      Apply `Schemafile` (dry-run)
+      -- Apply `Schemafile` (dry-run)
       ALTER TABLE "keep_me" ADD COLUMN "name" character varying;
     stderr: ""
   - run: "apply -c $URL --drop-table --ignore-tables ^skip --dry-run"
     status: 0
     stdout: |
-      Apply `Schemafile` (dry-run)
+      -- Apply `Schemafile` (dry-run)
       DROP VIEW "keep_me_ids";
       ALTER TABLE "keep_me" ADD COLUMN "name" character varying;
     stderr: ""
   - run: apply -c $URL --drop-table --dry-run
     status: 0
     stdout: |
-      Apply `Schemafile` (dry-run)
+      -- Apply `Schemafile` (dry-run)
       DROP VIEW "keep_me_ids";
       ALTER TABLE "keep_me" ADD COLUMN "name" character varying;
       DROP TABLE "skip_me";

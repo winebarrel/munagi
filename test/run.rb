@@ -134,20 +134,20 @@ class Runner
     out, err, = munagi(["apply", "-c", @url, "-f", "to.schema", *flags(c), "--dry-run"])
     if c.key?("sql")
       sql = c["sql"]
-      check("#{name}: SQL", out, "Apply `to.schema` (dry-run)\n#{sql.empty? ? "No change\n" : sql}")
+      check("#{name}: SQL", out, "-- Apply `to.schema` (dry-run)\n#{sql.empty? ? "-- No change\n" : sql}")
     end
     check("#{name}: warnings", err, c["warn"] || "")
 
     out, err, st = munagi(["apply", "-c", @url, "-f", "to.schema", *flags(c)])
     check("#{name}: apply", st.zero? ? "ok" : out + err, "ok")
     out, = munagi(["apply", "-c", @url, "-f", "to.schema", *flags(c), "--dry-run"])
-    check("#{name}: apply is idempotent", schema_changes(out), "No change\n")
+    check("#{name}: apply is idempotent", schema_changes(out), "-- No change\n")
 
     out, = munagi(["export", "-c", @url])
     check("#{name}: export", out, c["to"]) if c["exported"]
     File.write(File.join(@dir, "exported.schema"), out)
     out, = munagi(["apply", "-c", @url, "-f", "exported.schema", "--dry-run"])
-    check("#{name}: export round-trips", schema_changes(out), "No change\n")
+    check("#{name}: export round-trips", schema_changes(out), "-- No change\n")
   end
 
   # What a dry-run prints of the schema changes: the lines after the first,

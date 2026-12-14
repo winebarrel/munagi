@@ -246,5 +246,5 @@ steps:
         SQL
   - run: apply -c $URL -f split/Schemafile --dry-run
     stdout: |
-      Apply `split/Schemafile` (dry-run)
-      No change
+      -- Apply `split/Schemafile` (dry-run)
+      -- No change

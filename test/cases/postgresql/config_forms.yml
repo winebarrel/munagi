@@ -25,7 +25,7 @@ steps:
   - run: apply -c $URL
     status: 0
     stdout: |
-      Apply `Schemafile`
+      -- Apply `Schemafile`
       CREATE TABLE "users" (
         "id" bigserial NOT NULL,
         "name" character varying,

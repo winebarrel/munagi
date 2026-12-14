@@ -59,7 +59,7 @@ munagi apply -f Schemafile --dry-run
 
 `apply` runs the schema changes, then the `execute` statements. On PostgreSQL the schema changes run in one transaction. MySQL cannot roll back DDL, so changes made before a failure stay.
 
-The `execute` statements are not compared with the database: they run on every apply, even when the schema has no change. `apply` prints them after the schema changes, or after `No change`, under the line `-- execute statements (run on every apply)`.
+The `execute` statements are not compared with the database: they run on every apply, even when the schema has no change. `apply` prints them after the schema changes, or after `-- No change`, under the line `-- execute statements (run on every apply)`.
 
 ## Client libraries
 
