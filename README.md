@@ -8,7 +8,7 @@ munagi is a schema management tool for PostgreSQL and MySQL in the style of [Rid
 
 The Schemafile uses the Rails schema DSL. munagi reads it with prism and evaluates only declarations, so it cannot run arbitrary Ruby: no variables, loops or method definitions.
 
-![demo](https://github.com/user-attachments/assets/0eccdf46-716a-4387-b003-45f8aa05d232)
+![demo](https://github.com/user-attachments/assets/4fedc5d5-af09-4096-a949-8e93482e7daf)
 
 ## Install
 
