@@ -20,6 +20,12 @@ The archives, `checksums.txt` and the binary in each archive have GitHub attesta
 gh attestation verify munagi_0.3.2_linux_amd64.tar.gz -R winebarrel/munagi
 ```
 
+The macOS binary is not notarized, so macOS blocks it if the archive was downloaded with a browser. Remove the quarantine attribute to run it:
+
+```sh
+xattr -d com.apple.quarantine munagi
+```
+
 The demo image bundles PostgreSQL and a sample Schemafile:
 
 ```sh
