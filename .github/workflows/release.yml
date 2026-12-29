@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  SPINEL_VERSION: "2026.11.29"
+  SPINEL_VERSION: "2026.12.22"
 
 jobs:
   version:
