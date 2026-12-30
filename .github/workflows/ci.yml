@@ -129,7 +129,7 @@ jobs:
         if: matrix.coverage
         run: make coverage SPINEL_DIR="$PWD/spinel"
 
-      - uses: codecov/codecov-action@v7.1.1
+      - uses: codecov/codecov-action@v7.2.0
         if: matrix.coverage
         with:
           files: build/cov/codecov.json
