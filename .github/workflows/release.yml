@@ -101,7 +101,7 @@ jobs:
       # Spinel's build runs Ruby scripts that need prism.
       - uses: ruby/setup-ruby@v1.349.0
         with:
-          ruby-version: "4.0"
+          ruby-version: "4.1"
 
       - uses: actions/checkout@v7.0.1
         with:
