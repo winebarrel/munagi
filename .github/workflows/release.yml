@@ -99,7 +99,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
 
       # Spinel's build runs Ruby scripts that need prism.
-      - uses: ruby/setup-ruby@v1.349.0
+      - uses: ruby/setup-ruby@v1.350.0
         with:
           ruby-version: "4.1"
 
