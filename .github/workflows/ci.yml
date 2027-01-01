@@ -16,7 +16,7 @@ jobs:
 
       - uses: ruby/setup-ruby@v1.349.0
         with:
-          ruby-version: "4.0"
+          ruby-version: "4.1"
           bundler-cache: true
 
       - name: RuboCop
@@ -85,7 +85,7 @@ jobs:
       # test/run.rb reads the test cases; it needs only the standard library.
       - uses: ruby/setup-ruby@v1.349.0
         with:
-          ruby-version: "4.0"
+          ruby-version: "4.1"
 
       # The runner has the MySQL client and libmysqlclient. Installing MySQL
       # packages would upgrade mysql-server, which fails next to the service.
